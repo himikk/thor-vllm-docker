@@ -1,6 +1,8 @@
 # thor-vllm-docker
 
-Docker build system for vLLM on NVIDIA Jetson AGX Thor (SM110a / Blackwell GPU architecture).
+Docker build system for vLLM on NVIDIA Jetson AGX Thor (SM110a / Blackwell GPU, ARM Neoverse-V3 CPU). Rebuilds the most critical inference packages — PyTorch, Triton, FlashInfer, vLLM — from source, targeting the Thor platform's unique ISA (SM110a + armv9.2-a).
+
+The resulting image includes both **vLLM** (LLM serving) and **vLLM-Omni** (omni-modality: TTS, audio, image, diffusion models).
 
 Builds PyTorch, Triton, CUTLASS, FlashInfer, vLLM, and vLLM-Omni from source with CUDA 13 and Thor-specific patches. Uses multi-stage Docker builds with pre-built wheel caching and optional GitHub release distribution.
 
