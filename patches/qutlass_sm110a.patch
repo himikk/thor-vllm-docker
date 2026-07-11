@@ -1,0 +1,26 @@
+diff --git a/cmake/external_projects/qutlass.cmake b/cmake/external_projects/qutlass.cmake
+index 29c5c65..427a2da 100644
+--- a/cmake/external_projects/qutlass.cmake
++++ b/cmake/external_projects/qutlass.cmake
+@@ -55,10 +55,10 @@ message(STATUS "[QUTLASS] QuTLASS is available at ${qutlass_SOURCE_DIR}")
+ 
+ if(${CMAKE_CUDA_COMPILER_VERSION} VERSION_GREATER_EQUAL 13.0)
+   cuda_archs_loose_intersection(QUTLASS_SM120_ARCHS "12.0f" "${CUDA_ARCHS}")
+-  cuda_archs_loose_intersection(QUTLASS_SM100_ARCHS "10.0f" "${CUDA_ARCHS}")
++  cuda_archs_loose_intersection(QUTLASS_SM100_ARCHS "10.0f;11.0f" "${CUDA_ARCHS}")
+ else()
+   cuda_archs_loose_intersection(QUTLASS_SM120_ARCHS "12.0a;12.1a" "${CUDA_ARCHS}")
+-  cuda_archs_loose_intersection(QUTLASS_SM100_ARCHS "10.0a;10.3a" "${CUDA_ARCHS}")
++  cuda_archs_loose_intersection(QUTLASS_SM100_ARCHS "10.0a;10.3a;11.0a" "${CUDA_ARCHS}")
+ endif()
+ 
+ # QUTLASS uses TARGET_CUDA_ARCH as a single preprocessor selector for all its
+@@ -153,7 +153,7 @@ else()
+       "[QUTLASS] Skipping build: CUDA 12.8 or newer is required (found ${CMAKE_CUDA_COMPILER_VERSION}).")
+   else()
+     message(STATUS
+-      "[QUTLASS] Skipping build: no supported arch (12.0f / 10.0f) found in "
++      "[QUTLASS] Skipping build: no supported arch (12.0f / 10.0f / 11.0f) found in "
+       "CUDA_ARCHS='${CUDA_ARCHS}'.")
+   endif()
+   add_custom_target(_qutlass_C)

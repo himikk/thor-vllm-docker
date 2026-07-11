@@ -1,0 +1,640 @@
+diff --git a/include/cutlass/arch/arch.h b/include/cutlass/arch/arch.h
+index faaab62a..1d76d2c9 100644
+--- a/include/cutlass/arch/arch.h
++++ b/include/cutlass/arch/arch.h
+@@ -113,6 +113,10 @@ struct Sm103 {
+   static int const kMinComputeCapability = 103; 
+ };
+ 
++struct Sm110 {
++  static int const kMinComputeCapability = 110;
++};
++
+ /// Triggers a breakpoint on the device
+ CUTLASS_DEVICE
+ void device_breakpoint() {
+diff --git a/include/cutlass/arch/reg_reconfig.h b/include/cutlass/arch/reg_reconfig.h
+index 7e1461b3..78e89b75 100644
+--- a/include/cutlass/arch/reg_reconfig.h
++++ b/include/cutlass/arch/reg_reconfig.h
+@@ -48,6 +48,7 @@
+       || (__CUDA_ARCH__ == 1000 && defined(__CUDA_ARCH_FEAT_SM100_ALL))     \
+       || (__CUDA_ARCH__ == 1010 && defined(__CUDA_ARCH_FEAT_SM101_ALL))     \
+       || (__CUDA_ARCH__ == 1030 && defined(__CUDA_ARCH_FEAT_SM103_ALL))     \
++      || (__CUDA_ARCH__ == 1100 && defined(__CUDA_ARCH_FEAT_SM110_ALL))     \
+       || (__CUDA_ARCH__ == 1200 && defined(__CUDA_ARCH_FEAT_SM120_ALL))     \
+       || (__CUDA_ARCH__ == 1210 && defined(__CUDA_ARCH_FEAT_SM121_ALL))     \
+     )
+@@ -58,6 +59,7 @@
+          (__CUDA_ARCH__ == 1000 && CUDA_ARCH_FAMILY(1000))  \
+       || (__CUDA_ARCH__ == 1010 && CUDA_ARCH_FAMILY(1010))  \
+       || (__CUDA_ARCH__ == 1030 && CUDA_ARCH_FAMILY(1030))  \
++      || (__CUDA_ARCH__ == 1100 && CUDA_ARCH_FAMILY(1100))  \
+       || (__CUDA_ARCH__ == 1200 && CUDA_ARCH_FAMILY(1200))  \
+       || (__CUDA_ARCH__ == 1210 && CUDA_ARCH_CONDITIONAL_OR_FAMILY(1210))  \
+     )
+diff --git a/include/cutlass/conv/collective/builders/sm100_umma_builder.inl b/include/cutlass/conv/collective/builders/sm100_umma_builder.inl
+index 475f1be4..03517e4d 100644
+--- a/include/cutlass/conv/collective/builders/sm100_umma_builder.inl
++++ b/include/cutlass/conv/collective/builders/sm100_umma_builder.inl
+@@ -220,6 +220,68 @@ public:
+     >;
+ };
+ 
++// SM110 alias — Blackwell datacenter derivative with full tcgen05/TMEM, reuses SM100 implementation
++template <
++  conv::Operator ConvOp,
++  class ElementA,
++  class GmemLayoutA,
++  int AlignmentA,
++  class ElementB,
++  class GmemLayoutB,
++  int AlignmentB,
++  class ElementAccumulator,
++  class TileShape_MNKL,
++  class ClusterShape_MNK,
++  class StageCountType,
++  class KernelScheduleType
++>
++struct CollectiveBuilder<
++    arch::Sm110,
++    arch::OpClassTensorOp,
++    ConvOp,
++    ElementA,
++    GmemLayoutA,
++    AlignmentA,
++    ElementB,
++    GmemLayoutB,
++    AlignmentB,
++    ElementAccumulator,
++    TileShape_MNKL,
++    ClusterShape_MNK,
++    StageCountType,
++    KernelScheduleType,
++    cute::enable_if_t<
++      (cute::is_same_v<KernelScheduleType, KernelImplicitTmaWarpSpecialized1SmSm100> ||
++       cute::is_same_v<KernelScheduleType, KernelImplicitTmaWarpSpecialized2SmSm100> ||
++       cute::is_same_v<KernelScheduleType, KernelStridedDgradTmaWs1SmSm100> ||
++       cute::is_same_v<KernelScheduleType, KernelStridedDgradTmaWs2SmSm100> ||
++       cute::is_same_v<KernelScheduleType, KernelScheduleAuto>) &&
++      ((sizeof(ElementA) * AlignmentA) % cutlass::gemm::collective::detail::tma_alignment_bytes == 0) &&
++      ((sizeof(ElementB) * AlignmentB) % cutlass::gemm::collective::detail::tma_alignment_bytes == 0)>>
++  : CollectiveBuilder<
++      arch::Sm100,
++      arch::OpClassTensorOp,
++      ConvOp,
++      ElementA,
++      GmemLayoutA,
++      AlignmentA,
++      ElementB,
++      GmemLayoutB,
++      AlignmentB,
++      ElementAccumulator,
++      TileShape_MNKL,
++      ClusterShape_MNK,
++      StageCountType,
++      KernelScheduleType,
++      cute::enable_if_t<
++        (cute::is_same_v<KernelScheduleType, KernelImplicitTmaWarpSpecialized1SmSm100> ||
++         cute::is_same_v<KernelScheduleType, KernelImplicitTmaWarpSpecialized2SmSm100> ||
++         cute::is_same_v<KernelScheduleType, KernelStridedDgradTmaWs1SmSm100> ||
++         cute::is_same_v<KernelScheduleType, KernelStridedDgradTmaWs2SmSm100> ||
++         cute::is_same_v<KernelScheduleType, KernelScheduleAuto>) &&
++        ((sizeof(ElementA) * AlignmentA) % cutlass::gemm::collective::detail::tma_alignment_bytes == 0) &&
++        ((sizeof(ElementB) * AlignmentB) % cutlass::gemm::collective::detail::tma_alignment_bytes == 0)>> {};
++
+ /////////////////////////////////////////////////////////////////////////////////////////////////
+ 
+ } // namespace cutlass::conv::collective
+diff --git a/include/cutlass/epilogue/collective/builders/sm100_builder.inl b/include/cutlass/epilogue/collective/builders/sm100_builder.inl
+index e5fafd52..a725bdf8 100644
+--- a/include/cutlass/epilogue/collective/builders/sm100_builder.inl
++++ b/include/cutlass/epilogue/collective/builders/sm100_builder.inl
+@@ -1816,4 +1816,233 @@ struct CollectiveBuilder<
+ 
+ ///////////////////////////////////////////////////////////////////////////////
+ 
++///////////////////////////////////////////////////////////////////////////////
++
++// SM110 aliases — Blackwell datacenter derivative with full tcgen05/TMEM, reuses SM100 implementation
++
++// 1) NoSmem warp-specialized epilogue
++template <
++  class OpClass,
++  class MmaTileShape_MNK,
++  class ClusterShape_MNK,
++  class EpilogueTileType,
++  class ElementAccumulator,
++  class ElementCompute,
++  class ElementC_,
++  class GmemLayoutTagC_,
++  int AlignmentC,
++  class ElementD,
++  class GmemLayoutTagD,
++  int AlignmentD,
++  class EpilogueScheduleType,
++  class FusionOpOrCallbacks
++>
++struct CollectiveBuilder<
++    arch::Sm110,
++    OpClass,
++    MmaTileShape_MNK,
++    ClusterShape_MNK,
++    EpilogueTileType,
++    ElementAccumulator,
++    ElementCompute,
++    ElementC_,
++    GmemLayoutTagC_,
++    AlignmentC,
++    ElementD,
++    GmemLayoutTagD,
++    AlignmentD,
++    EpilogueScheduleType,
++    FusionOpOrCallbacks,
++    cute::enable_if_t<is_base_of_v<NoSmemWarpSpecialized1Sm, EpilogueScheduleType> ||
++                      is_base_of_v<NoSmemWarpSpecialized2Sm, EpilogueScheduleType> >
++> : CollectiveBuilder<
++    arch::Sm100,
++    OpClass,
++    MmaTileShape_MNK,
++    ClusterShape_MNK,
++    EpilogueTileType,
++    ElementAccumulator,
++    ElementCompute,
++    ElementC_,
++    GmemLayoutTagC_,
++    AlignmentC,
++    ElementD,
++    GmemLayoutTagD,
++    AlignmentD,
++    EpilogueScheduleType,
++    FusionOpOrCallbacks,
++    cute::enable_if_t<is_base_of_v<NoSmemWarpSpecialized1Sm, EpilogueScheduleType> ||
++                      is_base_of_v<NoSmemWarpSpecialized2Sm, EpilogueScheduleType> >
++> {};
++
++// 2) TMA epilogue
++template <
++  class OpClass,
++  class MmaTileShape_MNK,
++  class ClusterShape_MNK,
++  class EpilogueTileType,
++  class ElementAccumulator,
++  class ElementCompute,
++  class ElementC,
++  class GmemLayoutTagC,
++  int AlignmentC,
++  class ElementD,
++  class GmemLayoutTagD,
++  int AlignmentD,
++  class EpilogueScheduleType,
++  class FusionOp
++>
++struct CollectiveBuilder<
++    arch::Sm110,
++    OpClass,
++    MmaTileShape_MNK,
++    ClusterShape_MNK,
++    EpilogueTileType,
++    ElementAccumulator,
++    ElementCompute,
++    ElementC,
++    GmemLayoutTagC,
++    AlignmentC,
++    ElementD,
++    GmemLayoutTagD,
++    AlignmentD,
++    EpilogueScheduleType,
++    FusionOp,
++    cute::enable_if_t<
++      not cute::is_same_v<OpClass, arch::OpClassSimt> &&
++      (cute::is_base_of_v<TmaWarpSpecialized1Sm, EpilogueScheduleType> ||
++       cute::is_base_of_v<TmaWarpSpecialized2Sm, EpilogueScheduleType>)
++    >
++> : CollectiveBuilder<
++    arch::Sm100,
++    OpClass,
++    MmaTileShape_MNK,
++    ClusterShape_MNK,
++    EpilogueTileType,
++    ElementAccumulator,
++    ElementCompute,
++    ElementC,
++    GmemLayoutTagC,
++    AlignmentC,
++    ElementD,
++    GmemLayoutTagD,
++    AlignmentD,
++    EpilogueScheduleType,
++    FusionOp,
++    cute::enable_if_t<
++      not cute::is_same_v<OpClass, arch::OpClassSimt> &&
++      (cute::is_base_of_v<TmaWarpSpecialized1Sm, EpilogueScheduleType> ||
++       cute::is_base_of_v<TmaWarpSpecialized2Sm, EpilogueScheduleType>)
++    >
++> {};
++
++// 3) Auto epilogue for TensorOp kernels
++template <
++  class OpClass,
++  class MmaTileShape_MNK,
++  class ClusterShape_MNK,
++  class EpilogueTileType,
++  class ElementAccumulator,
++  class ElementCompute,
++  class ElementC,
++  class GmemLayoutTagC,
++  int AlignmentC,
++  class ElementD,
++  class GmemLayoutTagD,
++  int AlignmentD,
++  class FusionOp
++>
++struct CollectiveBuilder<
++    arch::Sm110,
++    OpClass,
++    MmaTileShape_MNK,
++    ClusterShape_MNK,
++    EpilogueTileType,
++    ElementAccumulator,
++    ElementCompute,
++    ElementC,
++    GmemLayoutTagC,
++    AlignmentC,
++    ElementD,
++    GmemLayoutTagD,
++    AlignmentD,
++    EpilogueScheduleAuto,
++    FusionOp,
++    cute::enable_if_t<not cute::is_same_v<OpClass, arch::OpClassSimt>>
++> : CollectiveBuilder<
++    arch::Sm100,
++    OpClass,
++    MmaTileShape_MNK,
++    ClusterShape_MNK,
++    EpilogueTileType,
++    ElementAccumulator,
++    ElementCompute,
++    ElementC,
++    GmemLayoutTagC,
++    AlignmentC,
++    ElementD,
++    GmemLayoutTagD,
++    AlignmentD,
++    EpilogueScheduleAuto,
++    FusionOp,
++    cute::enable_if_t<not cute::is_same_v<OpClass, arch::OpClassSimt>>
++> {};
++
++// 4) Simt epilogue
++template <
++  class MmaTileShape_MNK,
++  class ClusterShape_MNK,
++  class ElementAccumulator,
++  class ElementCompute,
++  class ElementC_,
++  class GmemLayoutTagC_,
++  int AlignmentC,
++  class ElementD,
++  class GmemLayoutTagD,
++  int AlignmentD,
++  class EpilogueScheduleType,
++  class FusionOp
++>
++struct CollectiveBuilder<
++    arch::Sm110,
++    arch::OpClassSimt,
++    MmaTileShape_MNK,
++    ClusterShape_MNK,
++    cutlass::epilogue::collective::EpilogueTileAuto,
++    ElementAccumulator,
++    ElementCompute,
++    ElementC_,
++    GmemLayoutTagC_,
++    AlignmentC,
++    ElementD,
++    GmemLayoutTagD,
++    AlignmentD,
++    EpilogueScheduleType,
++    FusionOp,
++    cute::enable_if_t<
++      cute::is_same_v<EpilogueScheduleType, EpilogueSimtVectorized> ||
++      cute::is_same_v<EpilogueScheduleType, EpiloguePtrArraySimtVectorized> ||
++      cute::is_same_v<EpilogueScheduleType, EpilogueScheduleAuto> >
++> : CollectiveBuilder<
++    arch::Sm100,
++    arch::OpClassSimt,
++    MmaTileShape_MNK,
++    ClusterShape_MNK,
++    cutlass::epilogue::collective::EpilogueTileAuto,
++    ElementAccumulator,
++    ElementCompute,
++    ElementC_,
++    GmemLayoutTagC_,
++    AlignmentC,
++    ElementD,
++    GmemLayoutTagD,
++    AlignmentD,
++    EpilogueScheduleType,
++    FusionOp,
++    cute::enable_if_t<
++      cute::is_same_v<EpilogueScheduleType, EpilogueSimtVectorized> ||
++      cute::is_same_v<EpilogueScheduleType, EpiloguePtrArraySimtVectorized> ||
++      cute::is_same_v<EpilogueScheduleType, EpilogueScheduleAuto> >
++> {};
++
+ } // namespace cutlass::epilogue::collective
+diff --git a/include/cutlass/gemm/collective/builders/sm100_9xBF16_interleaved_complex_umma_builder.inl b/include/cutlass/gemm/collective/builders/sm100_9xBF16_interleaved_complex_umma_builder.inl
+index 5cdbdd7e..37ecd7af 100644
+--- a/include/cutlass/gemm/collective/builders/sm100_9xBF16_interleaved_complex_umma_builder.inl
++++ b/include/cutlass/gemm/collective/builders/sm100_9xBF16_interleaved_complex_umma_builder.inl
+@@ -69,7 +69,8 @@ struct CollectiveBuilder<
+     StageCountType,
+     BuilderScheduleTag,
+     cute::enable_if_t<
+-      (cute::is_same_v<ArchTag, arch::Sm100> 
++      (cute::is_same_v<ArchTag, arch::Sm100> ||
++      cute::is_same_v<ArchTag, arch::Sm110>
+       ) &&
+       (not cute::is_tuple<GmemLayoutATag>::value && not cute::is_tuple<GmemLayoutBTag>::value) &&
+       (cute::is_base_of_v<KernelScheduleSm100FastFP32Gemm, BuilderScheduleTag>
+@@ -270,7 +271,8 @@ struct CollectiveBuilder<
+     StageCountType,
+     BuilderScheduleTag,
+     cute::enable_if_t<
+-      (cute::is_same_v<ArchTag, arch::Sm100> 
++      (cute::is_same_v<ArchTag, arch::Sm100> ||
++      cute::is_same_v<ArchTag, arch::Sm110>
+       ) &&
+       (not cute::is_tuple<GmemLayoutATag>::value && not cute::is_tuple<GmemLayoutBTag>::value) &&
+       (cute::is_base_of_v<KernelScheduleSm100FastFP32Gemm, BuilderScheduleTag>
+diff --git a/include/cutlass/gemm/collective/builders/sm100_9xBF16_umma_builder.inl b/include/cutlass/gemm/collective/builders/sm100_9xBF16_umma_builder.inl
+index 4b345457..ce00244b 100644
+--- a/include/cutlass/gemm/collective/builders/sm100_9xBF16_umma_builder.inl
++++ b/include/cutlass/gemm/collective/builders/sm100_9xBF16_umma_builder.inl
+@@ -137,7 +137,8 @@ struct CollectiveBuilder<
+     StageCountType,
+     BuilderScheduleTag,
+     cute::enable_if_t<
+-      (cute::is_same_v<ArchTag, arch::Sm100> 
++      (cute::is_same_v<ArchTag, arch::Sm100> ||
++      cute::is_same_v<ArchTag, arch::Sm110>
+       ) &&
+       (not cute::is_tuple<GmemLayoutATag>::value && not cute::is_tuple<GmemLayoutBTag>::value) &&
+       (cute::is_base_of_v<KernelScheduleSm100FastFP32Gemm, BuilderScheduleTag>
+diff --git a/include/cutlass/gemm/collective/builders/sm100_blockscaled_mixed_tma_cpasync_umma_builder.inl b/include/cutlass/gemm/collective/builders/sm100_blockscaled_mixed_tma_cpasync_umma_builder.inl
+index de9158d4..5283a603 100644
+--- a/include/cutlass/gemm/collective/builders/sm100_blockscaled_mixed_tma_cpasync_umma_builder.inl
++++ b/include/cutlass/gemm/collective/builders/sm100_blockscaled_mixed_tma_cpasync_umma_builder.inl
+@@ -269,6 +269,52 @@ struct CollectiveBuilder<
+     >;
+ };
+ 
++// SM110 alias — Blackwell datacenter derivative with full tcgen05/TMEM, reuses SM100 implementation
++template <
++  class ElementPairA,
++  class GmemLayoutATag,
++  int AlignmentA,
++  class ElementPairB,
++  class GmemLayoutBTag,
++  int AlignmentB,
++  class ElementAccumulator,
++  class TileShape_MNK,
++  class ClusterShape_MNK,
++  class StageCountType,
++  class BuilderScheduleTag
++>
++struct CollectiveBuilder<
++    arch::Sm110,
++    arch::OpClassBlockScaledTensorOp,
++    ElementPairA,
++    GmemLayoutATag,
++    AlignmentA,
++    ElementPairB,
++    GmemLayoutBTag,
++    AlignmentB,
++    ElementAccumulator,
++    TileShape_MNK,
++    ClusterShape_MNK,
++    StageCountType,
++    BuilderScheduleTag,
++    cute::enable_if_t<cute::is_same_v<KernelMixedTmaCpAsyncWarpSpecialized1SmBlockScaledSm100, BuilderScheduleTag> >
++> : CollectiveBuilder<
++    arch::Sm100,
++    arch::OpClassBlockScaledTensorOp,
++    ElementPairA,
++    GmemLayoutATag,
++    AlignmentA,
++    ElementPairB,
++    GmemLayoutBTag,
++    AlignmentB,
++    ElementAccumulator,
++    TileShape_MNK,
++    ClusterShape_MNK,
++    StageCountType,
++    BuilderScheduleTag,
++    cute::enable_if_t<cute::is_same_v<KernelMixedTmaCpAsyncWarpSpecialized1SmBlockScaledSm100, BuilderScheduleTag> >
++> {};
++
+ } // namespace cutlass::gemm::collective
+ 
+ /////////////////////////////////////////////////////////////////////////////////////////////////
+diff --git a/include/cutlass/gemm/collective/builders/sm100_blockscaled_sparse_umma_builder.inl b/include/cutlass/gemm/collective/builders/sm100_blockscaled_sparse_umma_builder.inl
+index 3d19e76d..dd821636 100644
+--- a/include/cutlass/gemm/collective/builders/sm100_blockscaled_sparse_umma_builder.inl
++++ b/include/cutlass/gemm/collective/builders/sm100_blockscaled_sparse_umma_builder.inl
+@@ -151,7 +151,8 @@ struct CollectiveBuilder<
+     StageCountType,
+     BuilderScheduleTag,
+     cute::enable_if_t<
+-      (cute::is_same_v<ArchTag, arch::Sm100> 
++      (cute::is_same_v<ArchTag, arch::Sm100> ||
++      cute::is_same_v<ArchTag, arch::Sm110>
+       ) &&
+       // Blockscaled Sparse Gemm
+       cute::is_base_of_v<KernelScheduleBlockScaledSparseGemmSm100, BuilderScheduleTag>
+diff --git a/include/cutlass/gemm/collective/builders/sm100_blockscaled_umma_builder.inl b/include/cutlass/gemm/collective/builders/sm100_blockscaled_umma_builder.inl
+index 923ce9cf..74bd91b3 100644
+--- a/include/cutlass/gemm/collective/builders/sm100_blockscaled_umma_builder.inl
++++ b/include/cutlass/gemm/collective/builders/sm100_blockscaled_umma_builder.inl
+@@ -120,7 +120,8 @@ struct CollectiveBuilder<
+     StageCountType,
+     BuilderScheduleTag,
+     cute::enable_if_t<
+-      (cute::is_same_v<ArchTag, arch::Sm100> 
++      (cute::is_same_v<ArchTag, arch::Sm100> ||
++      cute::is_same_v<ArchTag, arch::Sm110>
+       ) &&
+       // Blockscaled Gemm
+       (not cute::is_same_v<KernelMixedTmaCpAsyncWarpSpecialized1SmBlockScaledSm100, BuilderScheduleTag>) &&
+diff --git a/include/cutlass/gemm/collective/builders/sm100_blockwise_umma_builder.inl b/include/cutlass/gemm/collective/builders/sm100_blockwise_umma_builder.inl
+index fc9911d9..3db09e24 100644
+--- a/include/cutlass/gemm/collective/builders/sm100_blockwise_umma_builder.inl
++++ b/include/cutlass/gemm/collective/builders/sm100_blockwise_umma_builder.inl
+@@ -267,7 +267,8 @@ struct CollectiveBuilder<
+     StageCountType,
+     BuilderScheduleTag,
+     cute::enable_if_t<
+-      (cute::is_same_v<ArchTag, arch::Sm100> 
++      (cute::is_same_v<ArchTag, arch::Sm100> ||
++      cute::is_same_v<ArchTag, arch::Sm110>
+       ) &&
+       not cute::is_tuple_v<ElementA>   && not cute::is_tuple_v<ElementB> &&
+       not cute::is_complex_v<ElementA> && not cute::is_complex_v<ElementB> &&
+diff --git a/include/cutlass/gemm/collective/builders/sm100_cpasync_umma_builder.inl b/include/cutlass/gemm/collective/builders/sm100_cpasync_umma_builder.inl
+index 34ab79db..0df930ca 100644
+--- a/include/cutlass/gemm/collective/builders/sm100_cpasync_umma_builder.inl
++++ b/include/cutlass/gemm/collective/builders/sm100_cpasync_umma_builder.inl
+@@ -67,7 +67,8 @@ struct CollectiveBuilder<
+     StageCountType,
+     BuilderScheduleTag,
+     cute::enable_if_t<
+-      (cute::is_same_v<ArchTag, arch::Sm100> 
++      (cute::is_same_v<ArchTag, arch::Sm100> ||
++      cute::is_same_v<ArchTag, arch::Sm110>
+       ) &&
+       (cute::is_same_v<KernelWarpSpecialized1SmSm100, BuilderScheduleTag> ||
+                         (cute::is_same_v<KernelScheduleAuto, BuilderScheduleTag> &&
+diff --git a/include/cutlass/gemm/collective/builders/sm100_interleaved_complex_umma_builder.inl b/include/cutlass/gemm/collective/builders/sm100_interleaved_complex_umma_builder.inl
+index e6801432..2bc2a003 100644
+--- a/include/cutlass/gemm/collective/builders/sm100_interleaved_complex_umma_builder.inl
++++ b/include/cutlass/gemm/collective/builders/sm100_interleaved_complex_umma_builder.inl
+@@ -102,7 +102,8 @@ struct CollectiveBuilder<
+     StageCountType,
+     BuilderScheduleTag,
+     cute::enable_if_t<
+-      (cute::is_same_v<ArchTag, arch::Sm100> 
++      (cute::is_same_v<ArchTag, arch::Sm100> ||
++      cute::is_same_v<ArchTag, arch::Sm110>
+       ) &&
+       (cute::is_base_of_v<KernelScheduleSm100InterleavedComplexTF32Gemm, BuilderScheduleTag> ||
+       cute::is_same_v<KernelScheduleAuto, BuilderScheduleTag>)>>
+diff --git a/include/cutlass/gemm/collective/builders/sm100_mixed_input_umma_builder.inl b/include/cutlass/gemm/collective/builders/sm100_mixed_input_umma_builder.inl
+index 70726b6d..d848882c 100644
+--- a/include/cutlass/gemm/collective/builders/sm100_mixed_input_umma_builder.inl
++++ b/include/cutlass/gemm/collective/builders/sm100_mixed_input_umma_builder.inl
+@@ -180,7 +180,8 @@ struct CollectiveBuilder<
+     StageCountType,
+     KernelScheduleType,
+     cute::enable_if_t<
+-      (cute::is_same_v<ArchTag, arch::Sm100> 
++      (cute::is_same_v<ArchTag, arch::Sm100> ||
++      cute::is_same_v<ArchTag, arch::Sm110>
+       ) &&
+       (cute::is_base_of_v<KernelScheduleSm100MixedInputGemm, KernelScheduleType>) &&
+       ((sizeof(float) * AlignmentA) % detail::tma_alignment_bytes == 0) &&
+diff --git a/include/cutlass/gemm/collective/builders/sm100_mixed_tma_cpasync_umma_builder.inl b/include/cutlass/gemm/collective/builders/sm100_mixed_tma_cpasync_umma_builder.inl
+index d9cb1281..b3356425 100644
+--- a/include/cutlass/gemm/collective/builders/sm100_mixed_tma_cpasync_umma_builder.inl
++++ b/include/cutlass/gemm/collective/builders/sm100_mixed_tma_cpasync_umma_builder.inl
+@@ -166,6 +166,52 @@ struct CollectiveBuilder<
+     >;
+ };
+ 
++// SM110 alias — Blackwell datacenter derivative with full tcgen05/TMEM, reuses SM100 implementation
++template <
++  class ElementA,
++  class GmemLayoutATag,
++  int AlignmentA,
++  class ElementB,
++  class GmemLayoutBTag,
++  int AlignmentB,
++  class ElementAccumulator,
++  class TileShape_MNK,
++  class ClusterShape_MNK,
++  class StageCountType,
++  class BuilderScheduleTag
++>
++struct CollectiveBuilder<
++    arch::Sm110,
++    arch::OpClassTensorOp,
++    ElementA,
++    GmemLayoutATag,
++    AlignmentA,
++    ElementB,
++    GmemLayoutBTag,
++    AlignmentB,
++    ElementAccumulator,
++    TileShape_MNK,    // (MmaAtomShapeM, MmaAtomShapeN, TileK)
++    ClusterShape_MNK, // Static cluster shape (_1, _1, _1)
++    StageCountType,
++    BuilderScheduleTag,
++    cute::enable_if_t<cute::is_same_v<KernelMixedTmaCpAsyncWarpSpecialized1SmSm100, BuilderScheduleTag> >
++> : CollectiveBuilder<
++    arch::Sm100,
++    arch::OpClassTensorOp,
++    ElementA,
++    GmemLayoutATag,
++    AlignmentA,
++    ElementB,
++    GmemLayoutBTag,
++    AlignmentB,
++    ElementAccumulator,
++    TileShape_MNK,
++    ClusterShape_MNK,
++    StageCountType,
++    BuilderScheduleTag,
++    cute::enable_if_t<cute::is_same_v<KernelMixedTmaCpAsyncWarpSpecialized1SmSm100, BuilderScheduleTag> >
++> {};
++
+ } // namespace cutlass::gemm::collective
+ 
+ /////////////////////////////////////////////////////////////////////////////////////////////////
+diff --git a/include/cutlass/gemm/collective/builders/sm100_planar_complex_umma_builder.inl b/include/cutlass/gemm/collective/builders/sm100_planar_complex_umma_builder.inl
+index dee762f1..b9f8264c 100644
+--- a/include/cutlass/gemm/collective/builders/sm100_planar_complex_umma_builder.inl
++++ b/include/cutlass/gemm/collective/builders/sm100_planar_complex_umma_builder.inl
+@@ -67,7 +67,8 @@ struct CollectiveBuilder<
+     StageCountType,
+     BuilderScheduleTag,
+     cute::enable_if_t<
+-      (cute::is_same_v<ArchTag, arch::Sm100>
++      (cute::is_same_v<ArchTag, arch::Sm100> ||
++      cute::is_same_v<ArchTag, arch::Sm110>
+       ) &&
+        // Element Types AB should be set as real type in Planar Complex f16/bf16 TCGEN05 kernels builder.
+        (cute::is_same_v<ElementA, cutlass::half_t> || cute::is_same_v<ElementA, cutlass::bfloat16_t>) &&
+diff --git a/include/cutlass/gemm/collective/builders/sm100_simt_builder.inl b/include/cutlass/gemm/collective/builders/sm100_simt_builder.inl
+index 40dcfae7..1d172401 100644
+--- a/include/cutlass/gemm/collective/builders/sm100_simt_builder.inl
++++ b/include/cutlass/gemm/collective/builders/sm100_simt_builder.inl
+@@ -120,7 +120,8 @@ struct CollectiveBuilder<
+     StageCount<stages>,
+     BuilderScheduleTag,
+     cute::enable_if_t<
+-      (cute::is_same_v<ArchTag, arch::Sm100> 
++      (cute::is_same_v<ArchTag, arch::Sm100> ||
++      cute::is_same_v<ArchTag, arch::Sm110>
+       ) &&
+       (cute::is_same_v<BuilderScheduleTag, KernelMultistage> ||
+        cute::is_same_v<BuilderScheduleTag, KernelPtrArrayMultistage> ||
+diff --git a/include/cutlass/gemm/collective/builders/sm100_sparse_umma_builder.inl b/include/cutlass/gemm/collective/builders/sm100_sparse_umma_builder.inl
+index 40dfda2e..b007e152 100644
+--- a/include/cutlass/gemm/collective/builders/sm100_sparse_umma_builder.inl
++++ b/include/cutlass/gemm/collective/builders/sm100_sparse_umma_builder.inl
+@@ -299,7 +299,8 @@ struct CollectiveBuilder<
+     StageCountType,
+     BuilderScheduleTag,
+     cute::enable_if_t<
+-      (cute::is_same_v<ArchTag, arch::Sm100> 
++      (cute::is_same_v<ArchTag, arch::Sm100> ||
++      cute::is_same_v<ArchTag, arch::Sm110>
+       ) &&
+       (not cute::is_tuple_v<ElementA>   && not cute::is_tuple_v<ElementB> &&
+        not cute::is_complex_v<ElementA> && not cute::is_complex_v<ElementB> &&
+diff --git a/include/cutlass/gemm/collective/builders/sm100_umma_builder.inl b/include/cutlass/gemm/collective/builders/sm100_umma_builder.inl
+index 3e4d8307..786b6892 100644
+--- a/include/cutlass/gemm/collective/builders/sm100_umma_builder.inl
++++ b/include/cutlass/gemm/collective/builders/sm100_umma_builder.inl
+@@ -181,7 +181,8 @@ struct CollectiveBuilder<
+     StageCountType,
+     BuilderScheduleTag,
+     cute::enable_if_t<
+-      (cute::is_same_v<ArchTag, arch::Sm100> 
++      (cute::is_same_v<ArchTag, arch::Sm100> ||
++      cute::is_same_v<ArchTag, arch::Sm110>
+       ) &&
+       not cute::is_tuple_v<ElementA>   && not cute::is_tuple_v<ElementB> &&
+       not cute::is_complex_v<ElementA> && not cute::is_complex_v<ElementB> &&
+
+(End of file - total 638 lines)

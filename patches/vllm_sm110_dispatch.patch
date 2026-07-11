@@ -1,0 +1,69 @@
+diff --git a/csrc/libtorch_stable/quantization/w8a8/cutlass/scaled_mm_entry.cu b/csrc/libtorch_stable/quantization/w8a8/cutlass/scaled_mm_entry.cu
+index 2e5bbca47..ff882c27a 100644
+--- a/csrc/libtorch_stable/quantization/w8a8/cutlass/scaled_mm_entry.cu
++++ b/csrc/libtorch_stable/quantization/w8a8/cutlass/scaled_mm_entry.cu
+@@ -276,7 +276,7 @@ void cutlass_moe_mm(torch::stable::Tensor& out_tensors,
+                     bool per_out_ch) {
+   int32_t version_num = get_sm_version_num();
+ #if defined ENABLE_CUTLASS_MOE_SM100 && ENABLE_CUTLASS_MOE_SM100
+-  if (version_num >= 100 && version_num < 110) {
++  if (version_num >= 100 && version_num < 120) {
+     cutlass_moe_mm_sm100(out_tensors, a_tensors, b_tensors, a_scales, b_scales,
+                          expert_offsets, problem_sizes, a_strides, b_strides,
+                          c_strides, per_act_token, per_out_ch);
+diff --git a/cmake/external_projects/deepgemm.cmake b/cmake/external_projects/deepgemm.cmake
+index c3a48a6..a8a5a1e 100644
+--- a/cmake/external_projects/deepgemm.cmake
++++ b/cmake/external_projects/deepgemm.cmake
+@@ -41,7 +41,9 @@ set(DEEPGEMM_SUPPORT_ARCHS)
+ if(${CMAKE_CUDA_COMPILER_VERSION} VERSION_GREATER_EQUAL 12.3)
+   list(APPEND DEEPGEMM_SUPPORT_ARCHS "9.0a")
+ endif()
+-if(${CMAKE_CUDA_COMPILER_VERSION} VERSION_GREATER_EQUAL 12.9)
++if(${CMAKE_CUDA_COMPILER_VERSION} VERSION_GREATER_EQUAL 13.0)
++  list(APPEND DEEPGEMM_SUPPORT_ARCHS "10.0f;11.0f")
++elseif(${CMAKE_CUDA_COMPILER_VERSION} VERSION_GREATER_EQUAL 12.9)
+   list(APPEND DEEPGEMM_SUPPORT_ARCHS "10.0f")
+ elseif(${CMAKE_CUDA_COMPILER_VERSION} VERSION_GREATER_EQUAL 12.8)
+   list(APPEND DEEPGEMM_SUPPORT_ARCHS "10.0a")
+diff --git a/cmake/external_projects/flashmla.cmake b/cmake/external_projects/flashmla.cmake
+index 0f16b91..448b7cb 100644
+--- a/cmake/external_projects/flashmla.cmake
++++ b/cmake/external_projects/flashmla.cmake
+@@ -56,7 +56,10 @@ set(SUPPORT_ARCHS)
+ if(${CMAKE_CUDA_COMPILER_VERSION} VERSION_GREATER_EQUAL 12.3)
+     list(APPEND SUPPORT_ARCHS "9.0a")
+ endif()
+-if(${CMAKE_CUDA_COMPILER_VERSION} VERSION_GREATER_EQUAL 12.9)
++if(${CMAKE_CUDA_COMPILER_VERSION} VERSION_GREATER_EQUAL 13.0)
++    # CUDA 13.0+ supports SM110 (Jetson Thor)
++    list(APPEND SUPPORT_ARCHS "10.0f;11.0f")
++elseif(${CMAKE_CUDA_COMPILER_VERSION} VERSION_GREATER_EQUAL 12.9)
+     # CUDA 12.9 has introduced "Family-Specific Architecture Features"
+     # this supports all compute_10x family
+     list(APPEND SUPPORT_ARCHS "10.0f")
+diff --git a/cmake/external_projects/qutlass.cmake b/cmake/external_projects/qutlass.cmake
+index 273fe75..3cb458a 100644
+--- a/cmake/external_projects/qutlass.cmake
++++ b/cmake/external_projects/qutlass.cmake
+@@ -32,7 +32,7 @@ endif()
+ message(STATUS "[QUTLASS] QuTLASS is available at ${qutlass_SOURCE_DIR}")
+ 
+ if(${CMAKE_CUDA_COMPILER_VERSION} VERSION_GREATER_EQUAL 13.0)
+-  cuda_archs_loose_intersection(QUTLASS_ARCHS "10.0f;12.0f" "${CUDA_ARCHS}")
++  cuda_archs_loose_intersection(QUTLASS_ARCHS "10.0f;11.0f;12.0f" "${CUDA_ARCHS}")
+ else()
+   cuda_archs_loose_intersection(QUTLASS_ARCHS "12.0a;12.1a;10.0a;10.3a" "${CUDA_ARCHS}")
+ endif()
+@@ -41,6 +41,8 @@ if(${CMAKE_CUDA_COMPILER_VERSION} VERSION_GREATER_EQUAL 12.8 AND QUTLASS_ARCHS)
+ 
+   if(QUTLASS_ARCHS MATCHES "10\\.(0a|3a|0f)")
+     set(QUTLASS_TARGET_CC 100)
++  elseif(QUTLASS_ARCHS MATCHES "11\\.[01][af]?")
++    set(QUTLASS_TARGET_CC 110)
+   elseif(QUTLASS_ARCHS MATCHES "12\\.[01][af]?")
+     set(QUTLASS_TARGET_CC 120)
+   else()
+
+
+(End of file - total 67 lines)

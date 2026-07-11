@@ -1,0 +1,108 @@
+From 86ed0c4856382b03d97ba96283c30e7c1463ddaf Mon Sep 17 00:00:00 2001
+From: himikk <himikk@gmail.com>
+Date: Thu, 7 May 2026 15:31:48 +0500
+Subject: [PATCH] fix: enable SM110 (Jetson Thor/Blackwell) across capability
+ checks
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+sm_110 (Jetson Thor, originally sm_101) is architecturally a Blackwell
+class GPU. Fix four places that incorrectly excluded it:
+
+1. is_device_capability_family(): remap cc_int 110 → 100 so SM110
+   matches family(100) and gains access to all SM100-optimized backends
+   (TRTLLM BF16/FP8/NVFP4 MoE, DeepGEMM, FlashInfer MLA Sparse,
+   FlashMLA, FP4 indexer cache, Mamba Blackwell tuning).
+
+2. gpt_oss_triton_kernels_moe.py: widen upper bound from <(11,0) to
+   <=(11,0) in BaseOAITritonExperts and OAITronMxfp4ExpertsMonolithic
+   _supports_current_device().
+
+3. _custom_ops.py cutlass_group_gemm_supported(): raise exclusion
+   threshold from >=110 to >=120 to allow SM110 CUTLASS group gemm.
+
+4. flashinfer.py get_required_kv_cache_layout(): widen check from
+   major == 10 to major in (10, 11), giving SM110 "HND" layout
+   without also covering sm_120 (consumer Blackwell, no tcgen05).
+---
+diff --git a/vllm/_custom_ops.py b/vllm/_custom_ops.py
+index 564276ada..9fa3d7a23 100644
+--- a/vllm/_custom_ops.py
++++ b/vllm/_custom_ops.py
+@@ -954,7 +954,7 @@ def cutlass_scaled_mm_azp(
+ 
+ 
+ def cutlass_group_gemm_supported(cuda_device_capability: int) -> bool:
+-    if cuda_device_capability < 90 or cuda_device_capability >= 110:
++    if cuda_device_capability < 90 or cuda_device_capability >= 120:
+         return False
+     try:
+         return torch.ops._C.cutlass_group_gemm_supported(cuda_device_capability)
+diff --git a/vllm/model_executor/layers/fused_moe/experts/gpt_oss_triton_kernels_moe.py b/vllm/model_executor/layers/fused_moe/experts/gpt_oss_triton_kernels_moe.py
+index e10514deb..e01d385a3 100644
+--- a/vllm/model_executor/layers/fused_moe/experts/gpt_oss_triton_kernels_moe.py
++++ b/vllm/model_executor/layers/fused_moe/experts/gpt_oss_triton_kernels_moe.py
+@@ -528,11 +528,12 @@ class BaseOAITritonExperts(mk.FusedMoEExpertsModular):
+         cap = p.get_device_capability()
+         if cap is None:
+             return False
+-        # (9,0) <= cap < (11,0) covers CUDA SM90 (Hopper), SM100+ (Blackwell)
++        # (9,0) <= cap <= (11,0) covers CUDA SM90 (Hopper), SM100+ (Blackwell,
++        # including sm_110 Jetson Thor)
+         # and ROCm gfx942/gfx950 (which map to 9.4/9.5).
+         if not has_triton_kernels():
+             return False
+-        return (9, 0) <= (cap.major, cap.minor) < (11, 0)
++        return (9, 0) <= (cap.major, cap.minor) <= (11, 0)
+ 
+     @staticmethod
+     def _supports_no_act_and_mul() -> bool:
+@@ -942,11 +943,12 @@ class OAITritonMxfp4ExpertsMonolithic(mk.FusedMoEExpertsMonolithic):
+         cap = p.get_device_capability()
+         if cap is None:
+             return False
+-        # (9,0) <= cap < (11,0) covers CUDA SM90 (Hopper), SM100+ (Blackwell)
++        # (9,0) <= cap <= (11,0) covers CUDA SM90 (Hopper), SM100+ (Blackwell,
++        # including sm_110 Jetson Thor)
+         # and ROCm gfx942/gfx950 (which map to 9.4/9.5).
+         if not has_triton_kernels():
+             return False
+-        return (9, 0) <= (cap.major, cap.minor) < (11, 0)
++        return (9, 0) <= (cap.major, cap.minor) <= (11, 0)
+ 
+     @staticmethod
+     def _supports_no_act_and_mul() -> bool:
+diff --git a/vllm/platforms/interface.py b/vllm/platforms/interface.py
+index 80952ced7..f8e473638 100644
+--- a/vllm/platforms/interface.py
++++ b/vllm/platforms/interface.py
+@@ -360,7 +360,12 @@ class Platform:
+         current_capability = cls.get_device_capability(device_id=device_id)
+         if current_capability is None:
+             return False
+-        return (current_capability.to_int() // 10) == (capability // 10)
++        cc_int = current_capability.to_int()
++        # sm_110 (Jetson Thor, originally sm_101) is architecturally
++        # a Blackwell (10.x family) variant.
++        if cc_int == 110:
++            cc_int = 100
++        return (cc_int // 10) == (capability // 10)
+ 
+     @classmethod
+     def get_device_name(cls, device_id: int = 0) -> str:
+diff --git a/vllm/v1/attention/backends/flashinfer.py b/vllm/v1/attention/backends/flashinfer.py
+index 7c1a78488..eac0e4a8a 100755
+--- a/vllm/v1/attention/backends/flashinfer.py
++++ b/vllm/v1/attention/backends/flashinfer.py
+@@ -430,7 +430,7 @@ class FlashInferBackend(AttentionBackend):
+     @classmethod
+     def get_required_kv_cache_layout(cls) -> KVCacheLayoutType | None:
+         capability = current_platform.get_device_capability()
+-        if capability is not None and capability.major == 10:
++        if capability is not None and capability.major in (10, 11):
+             return "HND"
+         return None
+ 
+
+(End of file - total 106 lines)

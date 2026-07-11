@@ -1,0 +1,26 @@
+diff --git a/flashinfer/artifacts.py b/flashinfer/artifacts.py
+index 25b568c..13d7fe5 100644
+--- a/flashinfer/artifacts.py
++++ b/flashinfer/artifacts.py
+@@ -242,6 +242,19 @@ def download_artifacts() -> None:
+     # HTTPS connections.
+     session = requests.Session()
+     cubin_files = list[tuple[str, str]](get_subdir_file_list())
++    
++    # Filter cubins by target architecture if specified
++    target_arches = []
++    arch_list = os.environ.get('FLASHINFER_CUDA_ARCH_LIST', '')
++    if arch_list:
++        for arch in arch_list.replace(';', ' ').split():
++            arch_clean = arch.replace('.', '').replace('a', '').replace('f', '')
++            if arch_clean:
++                target_arches.append(arch_clean)
++        # Filter cubin_files to only include matching architectures
++        cubin_files = [(name, checksum) for name, checksum in cubin_files 
++                       if any(arch in name for arch in target_arches)]
++    
+     num_threads = int(os.environ.get("FLASHINFER_CUBIN_DOWNLOAD_THREADS", "4"))
+     with tqdm_logging_redirect(
+         total=len(cubin_files), desc="Downloading cubins"
+
+(End of file - total 24 lines)

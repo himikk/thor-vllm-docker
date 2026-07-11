@@ -1,0 +1,22 @@
+# Build artifacts & caches
+build-metadata.yaml
+.buildkit-state/
+wheels/
+runs/
+tmp/
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Backups
+*.bak
+*.tmp

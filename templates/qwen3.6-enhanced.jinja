@@ -1,0 +1,32 @@
+{# =========================
+   Qwen 3.6 Multimodal Interleaved-Thinking Chat Template
+   - Multimodal: image/video tokens
+   - Tools: XML tool_call + tool_response wrapping
+   - M2.5-style interleaved thinking:
+     * historical assistant reasoning before the last real user query is hidden
+     * assistant turns after the last real user query keep <think>
+     * generation always starts in <think>
+   - Reference: https://huggingface.co/raydelossantos/Qwen3.5-40B-Claude-4.6-Opus-Deckard-Heretic-GPTQ-Int4/blob/main/chat_template.jinja
+   ========================= #}
+{%- set image_count = namespace(value=0) -%}
+{%- set video_count = namespace(value=0) -%}
+
+{# Macro to render individual tool parameters #}
+{%- macro render_tool_parameter(args_name, args_value) -%}
+    {{- '<parameter=' ~ args_name ~ '>\n' -}}
+    {%- set args_value = args_value | tojson(ensure_ascii=False) | safe if args_value is mapping or (args_value is sequence and args_value is not string) else args_value | string -%}
+    {{- args_value -}}
+    {{- '\n</parameter>\n' -}}
+{%- endmacro -%}
+
+{# Macro to render all tool arguments #}
+{%- macro render_tool_arguments(arguments) -%}
+    {%- if arguments is undefined or arguments is none -%}
+    {%- elif arguments is mapping -%}
+        {%- for args_name, args_value in arguments|items -%}
+            {{- render_tool_parameter(args_name, args_value) -}}
+        {%- endfor -%}
+    {%- elif arguments is string -%}
+        {%- set trimmed_arguments = arguments | trim -%}
+
+(Showing lines 1-30 of 212. Use offset=31 to continue.)
