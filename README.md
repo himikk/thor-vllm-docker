@@ -25,14 +25,21 @@ This builds all components (PyTorch → Triton → CUTLASS → FlashInfer → vL
 | `--rebuild-all` | Force rebuild all components |
 | `--full-log` | Show verbose build output |
 | `--upload` | Upload built wheels to GitHub releases |
+| `--cleanup` | Remove cached wheels under `wheels/` |
+| `--cleanup --deep` | Full clean: wheels + BuildKit cache + `himikk/vllm-thor:*` runner images + dangling images. Prompts for confirmation unless `-y`/`--yes` is given. |
+| `-y`, `--yes` | Skip confirmation prompts (for `--cleanup --deep`) |
 
 ### Source Refs
 
-Override component versions:
+Override component versions (`--pytorch-ref`, `--torchvision-ref`, `--torchaudio-ref`, `--triton-ref`, `--vllm-ref`, `--vllm-omni-ref`, `--flashinfer-ref`, `--quant-kernels-ref`):
 
 ```bash
 ./build.sh --pytorch-ref main --vllm-ref v0.24.0 --flashinfer-ref main
 ```
+
+Each component's built commit is recorded in `wheels/<component>/.commit`. Wheel
+filenames reflect the requested ref (e.g. `--vllm-omni-ref v0.24.0` →
+`vllm_omni-0.24.0.dev0+g<sha>`).
 
 ## Architecture
 

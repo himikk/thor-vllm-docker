@@ -83,6 +83,8 @@ CUTLASS_VERSION="main"
 PYTHON_VERSION="3.12"
 NETWORK_ARG=""
 CLEANUP_MODE=false
+DEEP_CLEAN=false
+YES_FLAG=false
 USE_LOCAL_WHEELS=true
 NO_CACHE_FORCE=false
 
@@ -109,6 +111,78 @@ BUILDKIT_CONFIG="${SCRIPT_DIR}/buildkitd.toml"
 
 cleanup() { :; }   # Don't delete build-metadata.yaml on failure (preserve forensics)
 trap cleanup EXIT
+
+deep_clean() {
+    local yes="${1:-false}"
+
+    cat <<'EOF'
+
+This will remove:
+  1. Cached wheels under ./wheels/<component>/
+  2. BuildKit cache:
+       - the 'vllm-thor-builder' buildx instance and its worker container
+       - the buildx_buildkit_vllm-thor-builder0_state volume
+       - ./.buildkit-state/ (recreated automatically by next build)
+  3. Runner image(s) matching: himikk/vllm-thor:*
+  4. Dangling (<none>:<none>) images
+
+The buildx builder and BuildKit cache will be recreated on the next run.
+Other builders (e.g. ekg-builder) are NOT touched.
+build-metadata.yaml is preserved.
+
+EOF
+
+    if [ "$yes" != "true" ]; then
+        read -rp "Proceed with full clean? [y/N] " ans
+        [[ "$ans" =~ ^[Yy]([Ee][Ss])?$ ]] || { echo "Aborted."; return 1; }
+    fi
+
+    echo ""
+    echo "=== Removing cached wheels ==="
+    rm -rf "$WHEELS_DIR"/*/ 2>/dev/null || true
+    rm -f  "$WHEELS_DIR"/*.whl 2>/dev/null || true
+    rm -f  "$WHEELS_DIR"/.*-commit "$WHEELS_DIR"/.*-commits 2>/dev/null || true
+
+    echo ""
+    echo "=== Removing BuildKit cache ==="
+    docker buildx stop "$BUILDX_BUILDER" 2>/dev/null || true
+    docker buildx rm   "$BUILDX_BUILDER" 2>/dev/null || true
+    docker volume rm  "$BUILDKIT_STATE_VOLUME" 2>/dev/null || true
+    # Files under .buildkit-state/ are root-owned (written by the buildx
+    # container). Fall back to a throwaway root container if the host user
+    # can't remove them.
+    rm -rf "$BUILDKIT_STATE_DIR" 2>/dev/null || \
+        docker run --rm -v "$BUILDKIT_STATE_DIR:/mnt" alpine \
+            sh -c "rm -rf /mnt/* /mnt/.* 2>/dev/null; rmdir /mnt 2>/dev/null; true"
+    rm -rf "$BUILDKIT_STATE_DIR" 2>/dev/null || true
+
+    echo ""
+    echo "=== Removing runner image(s) (himikk/vllm-thor:*) ==="
+    local ids
+    ids=$(docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' \
+            | awk '$1 ~ /^himikk\/vllm-thor(:.*)?$/ {print $2}' | sort -u)
+    if [ -n "$ids" ]; then
+        # -f: same image may carry multiple repos (e.g. himikk/vllm-thor + vllm-thor)
+        echo "$ids" | xargs -r docker rmi -f
+    else
+        echo "(none found)"
+    fi
+
+    echo ""
+    echo "=== Pruning dangling images ==="
+    docker image prune -f
+
+    echo ""
+    echo "=== Cleanup complete ==="
+    echo "Remaining state:"
+    du -sh "$WHEELS_DIR" 2>/dev/null || echo "  wheels/: missing"
+    [ -d "$BUILDKIT_STATE_DIR" ] && du -sh "$BUILDKIT_STATE_DIR" || echo "  .buildkit-state/: missing"
+    docker buildx ls 2>/dev/null | grep -q "$BUILDX_BUILDER" \
+        && echo "  $BUILDX_BUILDER: still present" \
+        || echo "  $BUILDX_BUILDER: removed"
+    docker images --format '  {{.Repository}}:{{.Tag}}  {{.Size}}' \
+        | grep '^  himikk/vllm-thor' || echo "  himikk/vllm-thor:* images: none"
+}
 
 ensure_buildx_builder() {
     mkdir -p "$BUILDKIT_STATE_DIR"
@@ -479,7 +553,11 @@ Usage: $0 [OPTIONS]
   --full-log                     --progress=plain
   --no-local-wheels              Don't prefer local wheels over downloads
   --network <net>
-  --cleanup
+  --cleanup                      Remove cached wheels under wheels/
+  --cleanup --deep               Full clean: also wipe BuildKit cache, runner
+                                image (himikk/vllm-thor:*), and dangling images.
+                                Prompts for confirmation unless --yes is given.
+  -y, --yes                      Skip confirmation prompts
 EOF
     exit 1
 }
@@ -544,6 +622,8 @@ while [[ $# -gt 0 ]]; do
         --full-log)        FULL_LOG=true ;;
         --no-local-wheels) USE_LOCAL_WHEELS=false ;;
         --cleanup)         CLEANUP_MODE=true ;;
+        --deep)            DEEP_CLEAN=true ;;
+        --yes|-y)          YES_FLAG=true ;;
         --network)
             [ -n "$2" ] && [[ "$2" != -* ]] || { echo "Network required"; exit 1; }
             NETWORK_ARG="$2"; shift ;;
@@ -567,11 +647,15 @@ if [ "$IMAGE_TAG_SET" = false ] && [ "$PRE_TRANSFORMERS" = false ]; then
 fi
 
 if [ "$CLEANUP_MODE" = true ]; then
-    echo "Cleaning $WHEELS_DIR..."
-    rm -rf "$WHEELS_DIR"/*/ 2>/dev/null || true
-    rm -f "$WHEELS_DIR"/*.whl 2>/dev/null || true
-    rm -f "$WHEELS_DIR"/.*-commit "$WHEELS_DIR"/.*-commits 2>/dev/null || true
-    echo "Done."
+    if [ "$DEEP_CLEAN" = true ]; then
+        deep_clean "$YES_FLAG" || exit 1
+    else
+        echo "Cleaning $WHEELS_DIR..."
+        rm -rf "$WHEELS_DIR"/*/ 2>/dev/null || true
+        rm -f "$WHEELS_DIR"/*.whl 2>/dev/null || true
+        rm -f "$WHEELS_DIR"/.*-commit "$WHEELS_DIR"/.*-commits 2>/dev/null || true
+        echo "Done."
+    fi
     exit 0
 fi
 

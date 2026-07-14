@@ -390,7 +390,7 @@ RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
 RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
     uv pip install nvidia-cutlass-dsl --prerelease=allow || true
 
-RUN echo "${CUTLASS_VERSION}" > /workspace/wheels/.commit
+RUN git -C /workspace/cutlass rev-parse HEAD > /workspace/wheels/.commit
 
 # Source-only export so flashinfer/vllm can consume it as a stage (overridable too)
 FROM scratch AS cutlass-source
@@ -663,12 +663,13 @@ RUN if [ -n "$VLLM_OMNI_PRS" ]; then \
 # setup.py reads VLLM_OMNI_TARGET_DEVICE to pick requirements/{device}.txt.
 # Thor = CUDA, no rebuild isolation (deps already installed above).
 # setuptools_scm refuses branch names like "main"; synthesize a PEP-440 dev
-# version from the short commit hash so the build is deterministic regardless
-# of whether VLLM_OMNI_REF is a tag, branch, or commit.
+# version from VLLM_OMNI_REF so the wheel version reflects what was actually
+# requested (REF=v0.24.0 -> 0.24.0.dev0+g<sha>; REF=main -> main.dev0+g<sha>).
 ENV VLLM_OMNI_TARGET_DEVICE=cuda
 
 RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
-    export SETUPTOOLS_SCM_PRETEND_VERSION="0.99.0.dev0+g$(git rev-parse --short HEAD)" && \
+    REF_NO_V="${VLLM_OMNI_REF#v}" && \
+    export SETUPTOOLS_SCM_PRETEND_VERSION="${REF_NO_V}.dev0+g$(git rev-parse --short HEAD)" && \
     echo ">>> building vllm-omni wheel: ${SETUPTOOLS_SCM_PRETEND_VERSION}" && \
     uv build --wheel . --out-dir=/workspace/wheels && \
     git rev-parse HEAD > /workspace/wheels/.commit
