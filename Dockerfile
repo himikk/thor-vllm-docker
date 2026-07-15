@@ -30,7 +30,7 @@ ENV MAX_JOBS=${BUILD_JOBS} \
     CMAKE_BUILD_TYPE=Release \
     CXXFLAGS="-march=armv9.2-a -mtune=neoverse-v2" \
     CFLAGS="-march=armv9.2-a -mtune=neoverse-v2" \
-    USE_CUDA=1 USE_CUDNN=1 USE_CUSPARSELT=1 USE_CUDSS=0 \
+    USE_CUDA=1 USE_CUDNN=1 \
     CUDA_HOME=/usr/local/cuda \
     LD_LIBRARY_PATH=/usr/local/cuda/lib64
 
@@ -40,14 +40,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential gfortran libomp-dev \
         libjpeg-dev libpng-dev zlib1g-dev libuv1-dev \
         libunwind-dev libdw-dev libelf-dev \
-        libcudnn9-dev-cuda-13 libcudss0-dev-cuda-13 libcusparselt0-dev-cuda-13 \
-        tensorrt tensorrt-libs \
-        libnvinfer-dev libnvinfer-headers-dev libnvinfer-headers-plugin-dev \
-        libnvinfer-plugin-dev libnvinfer-vc-plugin-dev \
-        libnvinfer-lean-dev libnvinfer-dispatch-dev \
-        libnvonnxparsers-dev \
-        python3-libnvinfer python3-libnvinfer-dev \
-        python3-libnvinfer-dispatch python3-libnvinfer-lean \
+        libcudnn9-dev-cuda-13 \
         ca-certificates xz-utils libssl-dev \
     && if [ "${PYTHON_VERSION}" = "3.12" ]; then \
         apt-get install -y --no-install-recommends \
@@ -62,10 +55,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && curl -LsSf https://github.com/astral-sh/uv/releases/latest/download/uv-aarch64-unknown-linux-gnu.tar.gz \
        | tar xz -C /usr/local/bin --strip-components=1
 
-ENV CUSPARSELT_ROOT_DIR=/usr CUDSS_ROOT_DIR=/usr \
-    CUSPARSELT_INCLUDE_DIR=/usr/include/libcusparseLt/13 CUDSS_INCLUDE_DIR=/usr/include/libcudss/13 \
-    CUSPARSELT_LIBRARY=/usr/lib/aarch64-linux-gnu/libcusparseLt/13 CUDSS_LIBRARY=/usr/lib/aarch64-linux-gnu/libcudss/13 \
-    CCACHE_DIR=/root/.ccache CCACHE_MAXSIZE=50G CCACHE_COMPRESS=1 \
+ENV CCACHE_DIR=/root/.ccache CCACHE_MAXSIZE=50G CCACHE_COMPRESS=1 \
     CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime,pch_defines,locale \
     CCACHE_NOHASHDIR=1 CCACHE_BASEDIR=/workspace \
     CMAKE_C_COMPILER_LAUNCHER=ccache \
@@ -146,88 +136,12 @@ SCRIPT
 WORKDIR /workspace
 
 # ============================================================
-#  OpenBLAS 0.3.33 — NEOVERSEV2, bf16 (SBGEMM) + fp16 (SHGEMM)
-# ============================================================
-
-FROM cuda-libs-base AS openblas-builder
-SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
-
-# Clear arch flags inherited from cuda-libs-base — they conflict with OpenBLAS's
-# own -mcpu=neoverse-v2 injected by TARGET=NEOVERSEV2.
-ENV CFLAGS="" CXXFLAGS=""
-
-ARG OPENBLAS_VERSION=0.3.33
-ARG OPENBLAS_INSTALL_PREFIX=/opt/openblas
-ARG OPENBLAS_NUM_THREADS_MAX=14
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        gcc g++ gfortran make wget ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN WORKDIR="$(mktemp -d)"; \
-    TARBALL="OpenBLAS-${OPENBLAS_VERSION}.tar.gz"; \
-    URL="https://github.com/OpenMathLib/OpenBLAS/releases/download/v${OPENBLAS_VERSION}/${TARBALL}"; \
-    echo ">>> Downloading OpenBLAS ${OPENBLAS_VERSION}..."; \
-    wget -q --show-progress "${URL}" -O "${WORKDIR}/${TARBALL}"; \
-    tar -xf "${WORKDIR}/${TARBALL}" -C "${WORKDIR}"; \
-    cd "${WORKDIR}/OpenBLAS-${OPENBLAS_VERSION}"; \
-    grep -qi 'NEOVERSEV2' TargetList.txt || { echo 'ERROR: NEOVERSEV2 not in TargetList.txt'; exit 1; }; \
-    echo ">>> Building OpenBLAS (this takes a while)..."; \
-    make -j"$(nproc)" libs netlib shared \
-        TARGET=NEOVERSEV2 \
-        USE_CUDA=0 \
-        DYNAMIC_ARCH=0 \
-        USE_OPENMP=1 \
-        NUM_THREADS="${OPENBLAS_NUM_THREADS_MAX}" \
-        BUILD_BFLOAT16=1 BUILD_HALF=1 \
-        BUILD_SINGLE=1 BUILD_DOUBLE=1 BUILD_COMPLEX=1 BUILD_COMPLEX16=1 \
-        NO_LAPACK=0 NO_LAPACKE=0 NO_CBLAS=0 \
-        INTERFACE64=0 \
-        CC=gcc FC=gfortran HOSTCC=gcc \
-        COMMON_OPT="-O3" FCOMMON_OPT="-O3" \
-        FEXTRALIB="-Wl,--no-as-needed -lgfortran -lm -lgomp" \
-        EXTRALIB="-Wl,--no-as-needed -lgfortran -lgomp -lm"; \
-    echo ">>> Installing to ${OPENBLAS_INSTALL_PREFIX}..."; \
-    make PREFIX="${OPENBLAS_INSTALL_PREFIX}" install; \
-    SO="$(find "${OPENBLAS_INSTALL_PREFIX}/lib" -name 'libopenblas*.so' | head -n1)"; \
-    echo ">>> Built library: ${SO}"; \
-    if nm -D "${SO}" | grep -qiE 'sbgemm_'; then echo '    [OK] SBGEMM (bf16) present'; \
-    else echo '    [WARN] SBGEMM not found'; fi; \
-    if nm -D "${SO}" | grep -qiE 'shgemm_'; then echo '    [OK] SHGEMM (fp16) present'; \
-    else echo '    [WARN] SHGEMM not found'; fi; \
-    if nm -D "${SO}" | grep -qiE 'cheev_'; then echo '    [OK] LAPACK (cheev_) present'; \
-    else echo '    [WARN] LAPACK not found'; fi; \
-    echo '>>> Checking that libgfortran is recorded as a runtime dependency...'; \
-    if readelf -d "${SO}" | grep -qiE 'NEEDED.*libgfortran'; then \
-        echo '    [OK] libgfortran in DT_NEEDED'; \
-    else \
-        echo '    [ERROR] libgfortran NOT in DT_NEEDED — link tests against this .so will fail'; \
-        readelf -d "${SO}" | grep -i NEEDED; exit 1; \
-    fi; \
-    cd / && rm -rf "${WORKDIR}"
-
-FROM scratch AS openblas-export
-COPY --from=openblas-builder /opt/openblas /
-
-# ============================================================
 #  PyTorch + TorchVision + TorchAudio
 # ============================================================
 
 FROM cuda-libs-base AS pytorch-builder
 
-# Install custom-built OpenBLAS (overridable via --build-context openblas-export=...)
-# When BUILD_OPENBLAS=false, build.sh passes an empty dir as the openblas-export
-# context, so /w/ob/lib won't exist and the copy is skipped gracefully.
-RUN --mount=type=bind,from=openblas-export,target=/w/ob \
-    if [ -d /w/ob/lib ]; then \
-        cp -a /w/ob/. /opt/openblas; \
-    else \
-        mkdir -p /opt/openblas; \
-        echo ">>> OpenBLAS not built (BUILD_OPENBLAS=false), skipping install"; \
-    fi
-
-# BLAS backend is set dynamically in the build RUN step below:
-# OpenBLAS when /opt/openblas/lib is populated, Eigen (bundled) otherwise.
+# BLAS backend: bundled Eigen (set in the build RUN step below).
 ENV BUILD_NVFUSER=1 \
     CUDA_HOST_COMPILER=gcc CMAKE_C_COMPILER=gcc CMAKE_CXX_COMPILER=g++ \
     USE_ROCM=0 USE_VULKAN=0 USE_METAL=0 USE_OPENGL=0 USE_OPENCL=0 \
@@ -278,16 +192,8 @@ RUN git-apply-once pytorch_cutlass450_compat.patch
 
 RUN --mount=type=cache,id=global-ccache,target=/root/.ccache \
     --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
-    if ls /opt/openblas/lib/libopenblas*.so* >/dev/null 2>&1; then \
-        export BLAS=OpenBLAS \
-               OpenBLAS_HOME=/opt/openblas \
-               CMAKE_PREFIX_PATH=/opt/openblas \
-               LD_LIBRARY_PATH=/opt/openblas/lib:${LD_LIBRARY_PATH:-}; \
-        echo '>>> BLAS backend: OpenBLAS'; \
-    else \
-        export BLAS=Eigen; \
-        echo '>>> BLAS backend: Eigen (OpenBLAS not built)'; \
-    fi && \
+    export BLAS=Eigen && \
+    echo '>>> BLAS backend: Eigen' && \
     ccache -s -v | head -10 && \
     python3 setup.py bdist_wheel -d /workspace/wheels && \
     uv pip install /workspace/wheels/torch-*.whl && \
@@ -331,15 +237,6 @@ COPY --from=pytorch-builder /workspace/wheels /
 # ============================================================
 
 FROM cuda-libs-base AS base
-
-# Custom OpenBLAS that PyTorch was linked against (libopenblas.so.0 at runtime)
-RUN --mount=type=bind,from=openblas-export,target=/w/ob \
-    if [ -d /w/ob/lib ]; then \
-        cp -a /w/ob/. /opt/openblas; \
-    else \
-        mkdir -p /opt/openblas; \
-    fi
-ENV LD_LIBRARY_PATH=/opt/openblas/lib:${LD_LIBRARY_PATH}
 
 RUN --mount=type=bind,from=pytorch-export,target=/w/pt \
     --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
@@ -520,15 +417,6 @@ ENV VLLM_TARGET_DEVICE=cuda \
     VLLM_USE_PRECOMPILED_KERNELS=0 \
     USE_LIBUV=0
 
-# Custom OpenBLAS that PyTorch was linked against (libopenblas.so.0 at runtime)
-RUN --mount=type=bind,from=openblas-export,target=/w/ob \
-    if [ -d /w/ob/lib ]; then \
-        cp -a /w/ob/. /opt/openblas; \
-    else \
-        mkdir -p /opt/openblas; \
-    fi
-ENV LD_LIBRARY_PATH=/opt/openblas/lib:${LD_LIBRARY_PATH}
-
 # Install all Python build deps from per-stage mounts → only invalidates
 # when a specific upstream stage actually changes.
 RUN --mount=type=bind,from=pytorch-export,target=/w/pt \
@@ -614,15 +502,6 @@ COPY --from=vllm-builder /workspace/wheels /
 
 FROM cuda-libs-base AS vllm-omni-builder
 
-# Custom OpenBLAS that PyTorch was linked against (libopenblas.so.0 at runtime)
-RUN --mount=type=bind,from=openblas-export,target=/w/ob \
-    if [ -d /w/ob/lib ]; then \
-        cp -a /w/ob/. /opt/openblas; \
-    else \
-        mkdir -p /opt/openblas; \
-    fi
-ENV LD_LIBRARY_PATH=/opt/openblas/lib:${LD_LIBRARY_PATH}
-
 # Install all build deps from per-stage mounts so we use the Thor-compiled
 # torch/triton/cutlass/flashinfer/vllm wheels — never the PyPI ones.
 RUN --mount=type=bind,from=pytorch-export,target=/w/pt \
@@ -705,19 +584,13 @@ ENV MAX_JOBS=${BUILD_JOBS} \
     VLLM_BASE_DIR=/workspace/vllm \
     CXXFLAGS="-march=armv9.2-a -mtune=neoverse-v2" \
     CFLAGS="-march=armv9.2-a -mtune=neoverse-v2" \
-    OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 \
-    LD_LIBRARY_PATH=/opt/openblas/lib
+    OMP_NUM_THREADS=4
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         software-properties-common \
         curl git wget vim \
         gcc g++ \
-        libcudnn9-cuda-13 libcudss0-cuda-13 libcusparselt0-cuda-13 \
-        tensorrt-libs \
-        libnvinfer11 libnvinfer-plugin11 libnvinfer-vc-plugin11 \
-        libnvinfer-lean11 libnvinfer-dispatch11 \
-        libnvonnxparsers11 \
-        python3-libnvinfer python3-libnvinfer-dispatch python3-libnvinfer-lean \
+        libcudnn9-cuda-13 \
         libomp5 libgfortran5 libjpeg8 libpng16-16t64 zlib1g \
         libxcb1 libuv1 libunwind8 libdw1 libelf1 \
         espeak-ng ffmpeg libsndfile1 libavcodec60 libavformat60 libavutil58 libswresample4 \
@@ -738,15 +611,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR ${VLLM_BASE_DIR}
 
 COPY --from=ptxas-provider /usr/local/cuda/bin/ptxas /usr/local/cuda/bin/ptxas
-
-# Custom OpenBLAS that PyTorch was linked against (libopenblas.so.0 at runtime).
-# Must be present before any `import torch` below.
-RUN --mount=type=bind,from=openblas-export,target=/w/ob \
-    if [ -d /w/ob/lib ]; then \
-        cp -a /w/ob/. /opt/openblas; \
-    else \
-        mkdir -p /opt/openblas; \
-    fi
 
 RUN mkdir -p tiktoken_encodings && \
     wget -q -O tiktoken_encodings/o200k_base.tiktoken \

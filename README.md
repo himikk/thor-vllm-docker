@@ -20,7 +20,6 @@ This builds all components (PyTorch → Triton → CUTLASS → FlashInfer → vL
 |------|-------------|
 | `--tag <name>` | Image tag (default: `vllm-thor`) |
 | `--gpu-arch <arch>` | GPU arch (default: `11.0a`) |
-| `--build-openblas` | Build OpenBLAS from source for NEOVERSEV2 |
 | `--rebuild-vllm` | Force rebuild vLLM component |
 | `--rebuild-all` | Force rebuild all components |
 | `--full-log` | Show verbose build output |

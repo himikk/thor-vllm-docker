@@ -90,7 +90,6 @@ NO_CACHE_FORCE=false
 
 OPT_FLASHINFER=true
 OPT_INT8_LMHEAD=false
-BUILD_OPENBLAS=false
 
 VLLM_EXTERNAL_FLASH_ATTN_REPO=""
 VLLM_EXTERNAL_FLASH_ATTN_REF=""
@@ -528,7 +527,6 @@ Usage: $0 [OPTIONS]
 
   Rebuild flags (invalidate the corresponding *-builder stage):
   --rebuild-all
-  --build-openblas               Build OpenBLAS from source (disabled by default)
   --rebuild-pytorch / --rebuild-triton / --rebuild-cutlass
   --rebuild-flashinfer / --rebuild-quant-kernels / --rebuild-vllm / --rebuild-vllm-omni
   --no-cache                     Force --no-cache-filter on every component built
@@ -612,7 +610,6 @@ while [[ $# -gt 0 ]]; do
 
         --opt-flashinfer)  OPT_FLASHINFER="$2"; shift ;;
         --opt-int8-lmhead) OPT_INT8_LMHEAD="$2"; shift ;;
-        --build-openblas)  BUILD_OPENBLAS=true ;;
 
         --upload)         UPLOAD_WHEELS=true ;;
         --upload-only)    UPLOAD_ONLY=true; UPLOAD_WHEELS=true ;;
@@ -637,10 +634,6 @@ done
 # ============================================================
 #  Special modes
 # ============================================================
-
-# OpenBLAS is opt-in (--build-openblas). When disabled, PyTorch is built
-# against the bundled Eigen BLAS instead (handled in the Dockerfile via the
-# empty openblas-export build context).
 
 if [ "$IMAGE_TAG_SET" = false ] && [ "$PRE_TRANSFORMERS" = false ]; then
     IMAGE_TAG="vllm-thor-old-tf"
@@ -681,14 +674,6 @@ COMMON_BUILD_FLAGS+=(--build-arg "BUILD_JOBS=$BUILD_JOBS"
                      --build-arg "PYTHON_VERSION=$PYTHON_VERSION")
 [ -n "$NETWORK_ARG" ] && COMMON_BUILD_FLAGS+=(--network "$NETWORK_ARG")
 
-# When OpenBLAS is disabled, override the openblas-export build context with an
-# empty directory so the Dockerfile's bind-mount sees no /lib and skips install.
-if [ "$BUILD_OPENBLAS" = false ]; then
-    EMPTY_OPENBLAS_CTX="${SCRIPT_DIR}/.empty-openblas"
-    mkdir -p "$EMPTY_OPENBLAS_CTX"
-    COMMON_BUILD_FLAGS+=(--build-context "openblas-export=${EMPTY_OPENBLAS_CTX}")
-fi
-
 # ============================================================
 #  Banner
 # ============================================================
@@ -709,7 +694,6 @@ vLLM-Omni:   ${REFS[vllm_omni]} (${VLLM_OMNI_REPO})
 GPU Arch:    ${GPU_ARCH_LIST}
 CUTLASS:     ${CUTLASS_VERSION}
 Python:      ${PYTHON_VERSION}
-OpenBLAS:    ${BUILD_OPENBLAS}
 Optimizations:
   flashinfer:  ${OPT_FLASHINFER}
   int8-lmhead: ${OPT_INT8_LMHEAD}
@@ -799,7 +783,6 @@ build_args:
   pre_transformers: ${PRE_TRANSFORMERS}
   vllm_prs: "${PRS[vllm]:-}"
   vllm_omni_prs: "${PRS[vllm_omni]:-}"
-  build_openblas: ${BUILD_OPENBLAS}
   opt_flashinfer: ${OPT_FLASHINFER}
   opt_int8_lmhead: ${OPT_INT8_LMHEAD}
 EOF
