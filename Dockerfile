@@ -238,7 +238,10 @@ WORKDIR /workspace/vision/src
 RUN --mount=type=cache,id=global-ccache,target=/root/.ccache \
     --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
     uv pip install numpy pillow && \
-    python3 setup.py bdist_wheel -d /workspace/wheels
+    TORCH_VER="$(python3 -c 'import torch; print(torch.__version__.split("+")[0])')" && \
+    PYTORCH_VERSION_GE="$TORCH_VER" PYTORCH_VERSION_LT="2.15" \
+        python3 setup.py bdist_wheel -d /workspace/wheels && \
+    python3 -c "import glob,zipfile; w=glob.glob('/workspace/wheels/torchvision-*.whl')[0]; z=zipfile.ZipFile(w); n=[x for x in z.namelist() if x.endswith('METADATA')][0]; print([l for l in z.read(n).decode().splitlines() if l.lower().startswith('requires-dist: torch')])"
 
 # TorchAudio
 WORKDIR /workspace/audio
