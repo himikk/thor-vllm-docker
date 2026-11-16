@@ -62,10 +62,61 @@ Thor-specific patches in `patches/`:
 - `cutlass_sm110_support.patch` — SM110a arch support
 - `qutlass_sm110a.patch` — quantization kernels for Blackwell
 - `pytorch_sm110_compat_fixes.patch` — PyTorch Blackwell fixes
-- `pytorch_cutlass450_compat.patch` — CUTLASS 4.5.0 compatibility
+- `pytorch_cutlass450_compat.patch` — CUTLASS 4.5.0 compatibility (upstream since torch v2.14; not applied)
 - `vllm_runtime_fixes.patch` — vLLM runtime adjustments
-- `flashinfer_cache.patch`, `flashinfer_sm110_dispatch.patch` — FlashInfer SM110 support
+- `flashinfer_cache.patch`, `flashinfer_sm110_dispatch.patch` — FlashInfer SM110 support for older pins (dormant; 0.7.x has native sm110a)
 - `patch_int8_lmhead.py`, `patch_kv_unify_pad.py`, `patch_prefix_align.py` — runtime monkey-patches
+
+## Upstream Tracking
+
+PRs/issues in `vllm-project/vllm` that our local patches stand in for. Status as of 2026-11-16.
+Our vLLM pin: `d07b7db97` (2026-11-16, patch anchors verified). Stack: FlashInfer 0.7.4, torchvision 0.29.2, torchaudio 2.11.1, torch 2.14.0, transformers 5.20.2 (HEAD allows <5.24).
+Per-model serving notes: [`recipes/qwen38-flash-next-notes.md`](recipes/qwen38-flash-next-notes.md).
+Tracked URLs (PRs, forum threads, checkpoints): [`WATCHLIST.md`](WATCHLIST.md).
+
+| Ref | What | Status | Local fallback |
+|-----|------|--------|----------------|
+| #53896 | Support Qwen3.8-Flash-Next | merged 2026-08-31 | — (base of pin `g810bc3250`) |
+| #55375 | Fix state index strides in fused PLE conv | merged 2026-09-05 | — |
+| #55309 | Fuse PLE residual + QSA output gate | merged 2026-09-14 | — |
+| #55557 | FP8 e4m3 main KV cache on the QSA path | merged 2026-09-16 | — (already in pin) |
+| #55390 | MTP draft KV cache group annotation | merged 2026-09-22 | `patch_qwen4_exp_draft_group.py` (self-disables via sentinel) |
+| #59853 | Drop the 4x M-RoPE cache headroom (Qwen3.8 included) | merged 2026-10-10 | — |
+| #56322 | Sequence Parallelism for Qwen3.8-Flash-Next | merged 2026-10-12 | — |
+| #52532 | Canonicalize Marlin MoE token order | open | cherry-pick in Dockerfile + `vllm_52532_marlin_canonical_order.patch` |
+| #55122 | persistent_topk: deterministic select | open, active 10-12 | `patches/kernel-det/` + `patch_qsa_det_topk.py` |
+| #59645/#62936 | Top-k exact on candidate overflow (cooperative + persistent) | merged 2026-10-20 / 10-26 | #51782 closed 10-26 as completed; `VLLM_QSA_EXACT_TOPK` no longer needed for correctness |
+| #54521 | Bug: greedy nondeterminism near indexer_budget (sm121/GB10) | open | same det-kernel stack |
+| #56084/#56102 | Exclude SM110 (Thor) from cooperative_topk / fix dispatch | #56102 **merged 2026-11-03**; #56084 stale | `patch_qsa_topk_sm110.py` now self-skips on next bump |
+| #55394 | RFC: Tile-union QSA sparse attention prefill (−4.7% TTFT GB10) | open RFC | — (waiting) |
+| #58815 | Gather PLE rows on the host (`host_file_gather`) — predecessor of #59958 | open, active 10-15 | `patch_ple_mmap.py` / `vllm_ple_mmap.py`; native path is `--engram-config '{"disk_offload": true}'` |
+| #59958 | PLE disk offload (`--engram-config '{"disk_offload": true}'`) | merged 2026-10-30 | recipes now default to it; the local mmap patcher is the fallback |
+| #64110 | Qwen4Exp: remove FlashAttention dependency, standardize QSA naming | merged 2026-10-30 | — (anchors re-verified on bump) |
+| #65050 | CuteDSL GDN prefill on SM110 (Thor) | merged 2026-11-03 | opt-in `--gdn-prefill-backend cutedsl` after bump |
+| #64312 | CSF-compressed NVFP4 block scales (ModelOpt) | merged 2026-11-03 | needed for `nvidia/...FP4-Local` |
+| #65930/#67042 | FlashInfer 0.7.3 → 0.7.4 | merged 2026-11-06 / 11-12 | both in pin |
+| #60491 | fp8_e5m2 KV on QSA for SM80/SM86 | closed unmerged 10-08 | superseded by #55557 for modern archs |
+| #61225 | Bug: NVFP4 KV cache silently corrupts under token-major (BLNHC) layout | open | avoid NVFP4 KV until fixed |
+| #62275 | Disable CUTLASS FP4 MoE backend on sm_110 | merged 2026-11-03 | already in pin; NVFP4 MoE falls back to Marlin |
+| #63432 | Nested-config/YaRN drafts stay within max_position | merged 2026-11-10 | in pin; fixes MTP/DFlash past 262K |
+| #65077 | FP8 activations for Humming linear on SM100/SM110 | merged 2026-11-11 | in pin; Thor perf |
+| #64163 | Integrated/UMA GPU MoE naive-path threshold (8–52% decode regression) | open, blocked | applies to Thor via `is_integrated_gpu`; wait for merge |
+| #58422 | Bug: TP=1 silent engine wedge (MTP4, NVFP4-KV, FlashInfer) | open | our serve config uses TP≥1 bf16 KV — low risk |
+| #60234 | Pipeline parallelism for Qwen4Exp PLE + MTP drafter | merged 2026-10-27 | — (in pin) |
+
+New upstream perf work touching the model (open, not load-bearing for us):
+#59209 HiSparse for QSA, #58863 RecoverSSM, #62847 PLE host staging without UVA,
+#63908 NVFP4 CSF decode fix, #64315 DeepGEMM MegaMoE
+(GDN + PLE short conv), #61034 GDN eager prefill host-op cuts, #61192
+shared-prefix prefill, #61331 CUTLASS small-M FP8 GEMMs SM12x; new 10-13…10-16:
+#62063 PLE layerwise reload with CPU offload + TP, #61952/#61779 GDN in
+breakable CUDA graphs (mixed batches), #61998 top-k full-vocab fallback perf
+issue (our det-topk territory).
+
+#59958 (PLE disk offload) merged 2026-10-30 — the W4A16 / NVFP4-trial recipes
+now use `--engram-config '{"disk_offload": true}'`. Keep the local PLE mmap
+patches as the fallback until the official path is A/B-benchmarked on Thor.
+When #52532 merges, drop the Dockerfile cherry-pick.
 
 ## Requirements
 

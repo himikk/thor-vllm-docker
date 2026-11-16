@@ -159,9 +159,7 @@ Status as of 2026-11-16 (our pin `d07b7db97`):
   qwen3.6 template is unaffected.
 - **Image state:** `vllm-thor:latest` is still the 2026-10-31 build on
   `7495e9e5a` (FlashInfer 0.7.2.post1); rebuild the new pin with
-  `./build.sh -j 8 --rebuild-flashinfer --rebuild-vllm` (and add
-  `--rebuild-pytorch` if jumping to current HEAD's torchvision/torchaudio
-  patch versions).
+  `./build.sh -j 8 --rebuild-pytorch --rebuild-flashinfer --rebuild-vllm`.
 - **2026-11-03 delta (in pin `ddbe9beb7`):** **#56102 merged 11-03** — SM110 is now excluded from
   cooperative top-k upstream; `patch_qsa_topk_sm110.py` self-skips when it sees
   `is_device_capability_family(110)` (add the check before the next bump).

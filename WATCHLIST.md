@@ -1,0 +1,175 @@
+# Watchlist — tracked URLs (vLLM, forums, checkpoints)
+
+Everything we keep an eye on for qwen3.8-flash-next on Jetson Thor, in one
+place. Context and status commentary live in the root `README.md`
+(Upstream Tracking) and `recipes/qwen38-flash-next-notes.md`. Update the
+"as of" dates when you re-check.
+
+Last full sweep: **2026-11-16** (latest main HEAD).
+
+## vLLM repo (vllm-project/vllm)
+
+### Watchlist — open, load-bearing
+
+| Ref | URL |
+|-----|-----|
+| #58815 host_file_gather (successor of #54129) | https://github.com/vllm-project/vllm/pull/58815 |
+| #55122 persistent_topk deterministic select | https://github.com/vllm-project/vllm/pull/55122 |
+| #54521 greedy nondeterminism near indexer_budget | https://github.com/vllm-project/vllm/issues/54521 |
+| #52532 Canonicalize Marlin MoE token order | https://github.com/vllm-project/vllm/pull/52532 |
+| #56084 exclude SM110 from cooperative_topk | https://github.com/vllm-project/vllm/pull/56084 |
+| #64163 integrated/UMA GPU MoE naive-path threshold (8–52% decode regression on GB10; Thor is UMA too) | https://github.com/vllm-project/vllm/pull/64163 |
+| #65054 GDN prefill on SM110: CuteDSL / FlashInfer kernels (**Thor**) | https://github.com/vllm-project/vllm/issues/65054 |
+| #65642 Qwen4Exp hybrid cache spec plumbing (touches KV/mamba patches) | https://github.com/vllm-project/vllm/pull/65642 |
+| #65836 Qwen4Exp MTP local argmax reduction | https://github.com/vllm-project/vllm/pull/65836 |
+| #65859 pipeline parallelism for qwen3.8-flash-next | https://github.com/vllm-project/vllm/pull/65859 |
+| #60909 pin long-lived host buffers at exact size (PLE/mmap) | https://github.com/vllm-project/vllm/pull/60909 |
+| #60967 size packed Mamba groups by the unpadded state (Qwen4Exp KV) | https://github.com/vllm-project/vllm/pull/60967 |
+| #54948 `VLLM_FLASHINFER_MOE_FUSED_FINALIZE` for deterministic MoE finalize | https://github.com/vllm-project/vllm/pull/54948 |
+| #61225 NVFP4 KV silent corruption (BLNHC) | https://github.com/vllm-project/vllm/issues/61225 |
+| #62847 stage CPU-offloaded PLE rows when UVA is unavailable | https://github.com/vllm-project/vllm/pull/62847 |
+| #64315 Qwen4Exp routed experts on DeepGEMM MegaMoE | https://github.com/vllm-project/vllm/pull/64315 |
+| #54076 Mamba cache group block size for align-mode chunk splitting (our `patch_mamba_block_size.py`) | https://github.com/vllm-project/vllm/pull/54076 |
+| #62383/#62409 Qwen4Exp prefill crossing 262,144 native boundary crashes; floor M-RoPE cache on served window | https://github.com/vllm-project/vllm/issues/62383 |
+| #56088 qwen4_exp cannot serve DeepSpec DFlash/DSpark drafters (five blockers) | https://github.com/vllm-project/vllm/issues/56088 |
+| #54912 widen the QSA raw-key ring instead of asserting divisibility | https://github.com/vllm-project/vllm/pull/54912 |
+| #60843 host-pinned KV cache on integrated GPUs (**GB10/Thor**, NIXL/RDMA) | https://github.com/vllm-project/vllm/pull/60843 |
+| #52244 hybrid GDN prefix-cache hits under MTP spec decoding | https://github.com/vllm-project/vllm/pull/52244 |
+| #58449 fused draft metadata updates for the Qwen3.8 QSA side cache (MTP > 1) | https://github.com/vllm-project/vllm/pull/58449 |
+| #55294 DFlash2 FP16 speculative decoding fast-fail | https://github.com/vllm-project/vllm/pull/55294 |
+
+### Upstream perf work to pick up at the next pin bump
+
+| Ref | URL |
+|-----|-----|
+| #60068 MTP confidence early-stop (CONFLICTING since 10-30, after #63205) | https://github.com/vllm-project/vllm/pull/60068 |
+| #59740 context-aware sparse draft LM head | https://github.com/vllm-project/vllm/pull/59740 |
+| #58863 RecoverSSM (GDN + PLE short conv) | https://github.com/vllm-project/vllm/pull/58863 |
+| #64199 NVFP4 main KV for QSA via FlashInfer | https://github.com/vllm-project/vllm/pull/64199 |
+| #64161 Mamba align sub-block advance | https://github.com/vllm-project/vllm/pull/64161 |
+| #60234 pipeline parallelism for Qwen4Exp PLE + MTP | https://github.com/vllm-project/vllm/pull/60234 |
+| #59209 HiSparse for QSA | https://github.com/vllm-project/vllm/pull/59209 |
+| #56273 packed NVFP4 PLE embeddings | https://github.com/vllm-project/vllm/pull/56273 |
+
+### Merged — historical anchors (in our pins already)
+
+| Ref | Merged | URL |
+|-----|--------|-----|
+| #53896 Support Qwen3.8-Flash-Next | 2026-08-31 | https://github.com/vllm-project/vllm/pull/53896 |
+| #55375 fused PLE conv strides | 2026-09-05 | https://github.com/vllm-project/vllm/pull/55375 |
+| #55309 PLE residual + QSA gate fuse | 2026-09-14 | https://github.com/vllm-project/vllm/pull/55309 |
+| #55557 FP8 e4m3 main KV on QSA | 2026-09-16 | https://github.com/vllm-project/vllm/pull/55557 |
+| #55390 MTP draft group annotation | 2026-09-22 | https://github.com/vllm-project/vllm/pull/55390 |
+| #59973 quantized draft lm_head (65 536-row) | 2026-10-15 | https://github.com/vllm-project/vllm/pull/59973 |
+| #59853 drop 4x M-RoPE headroom | 2026-10-10 | https://github.com/vllm-project/vllm/pull/59853 |
+| #56322 Sequence Parallelism | 2026-10-12 | https://github.com/vllm-project/vllm/pull/56322 |
+| #59958 PLE disk offload (`--engram-config disk_offload`) | 2026-10-30 | https://github.com/vllm-project/vllm/pull/59958 |
+| #64110 Qwen4Exp: drop FlashAttention dep, QSA naming | 2026-10-30 | https://github.com/vllm-project/vllm/pull/64110 |
+| #59645 cooperative TopK exact on candidate overflow | 2026-10-20 | https://github.com/vllm-project/vllm/pull/59645 |
+| #62936 persistent TopK exact on candidate overflow | 2026-10-26 | https://github.com/vllm-project/vllm/pull/62936 |
+| #60490 QSA indexer prefill workspace | 2026-10-27 | https://github.com/vllm-project/vllm/pull/60490 |
+| #60234 pipeline parallelism for Qwen4Exp PLE + MTP | 2026-10-27 | https://github.com/vllm-project/vllm/pull/60234 |
+| #56273 packed NVFP4 PLE embeddings | 2026-10-14 | https://github.com/vllm-project/vllm/pull/56273 |
+| #60618 QSA fused scoring+top-k prefill kernel (no logits matrix) | 2026-10-31 | https://github.com/vllm-project/vllm/pull/60618 |
+| #64820 Qwen4Exp HC/PLE gate row offsets in int64 | 2026-10-31 | https://github.com/vllm-project/vllm/pull/64820 |
+| #56102 cooperative top-k dispatch on SM110 | 2026-11-03 | https://github.com/vllm-project/vllm/pull/56102 |
+| #65050 CuteDSL GDN prefill on SM110 | 2026-11-03 | https://github.com/vllm-project/vllm/pull/65050 |
+| #64312 CSF-compressed NVFP4 block scales (ModelOpt) | 2026-11-03 | https://github.com/vllm-project/vllm/pull/64312 |
+| #62275 disable CUTLASS FP4 MoE on sm_110 | 2026-11-03 | https://github.com/vllm-project/vllm/pull/62275 |
+| #65692 Qwen4Exp PLE shard copy via copy_weight_ | 2026-11-05 | https://github.com/vllm-project/vllm/pull/65692 |
+| #65413 size extensible KV cache from UMA-corrected free memory | 2026-11-03 | https://github.com/vllm-project/vllm/pull/65413 |
+| #65619 share QSA top-k buffer across layers | 2026-11-04 | https://github.com/vllm-project/vllm/pull/65619 |
+| #64182 AWQ/GPTQ Marlin cache restarts | 2026-11-04 | https://github.com/vllm-project/vllm/pull/64182 |
+| #64059 DFlash FULL-graph acceptance fix | 2026-11-04 | https://github.com/vllm-project/vllm/pull/64059 |
+| #60989 MRV2 AR speculator CUDA graph for draft model | 2026-11-03 | https://github.com/vllm-project/vllm/pull/60989 |
+| #65930 upgrade FlashInfer to 0.7.3 | 2026-11-06 | https://github.com/vllm-project/vllm/pull/65930 |
+| #67042 upgrade FlashInfer to 0.7.4 | 2026-11-12 | https://github.com/vllm-project/vllm/pull/67042 |
+| #64765 use b12x package shipped with flashinfer-python | 2026-11-12 | https://github.com/vllm-project/vllm/pull/64765 |
+| #65077 FP8 activations for Humming linear on SM100/SM110 | 2026-11-11 | https://github.com/vllm-project/vllm/pull/65077 |
+| #63432 nested-config/YaRN drafts stay within max_position | 2026-11-10 | https://github.com/vllm-project/vllm/pull/63432 |
+| #58094 propagate rope hf_overrides to MTP draft | 2026-11-09 | https://github.com/vllm-project/vllm/pull/58094 |
+| #66784 merged-linear padding for Qwen4Exp / Kimi KDA | 2026-11-13 | https://github.com/vllm-project/vllm/pull/66784 |
+| #62800 KV cache pages for hybrid models with draft layers | 2026-11-13 | https://github.com/vllm-project/vllm/pull/62800 |
+| #67485 release warmup KV blocks (startup OOM) | 2026-11-13 | https://github.com/vllm-project/vllm/pull/67485 |
+| #64753 keep NVFP4 expert scales CSF-compressed with B12X | 2026-11-14 | https://github.com/vllm-project/vllm/pull/64753 |
+| #61815 online per-channel FP8 lm_head | 2026-11-13 | https://github.com/vllm-project/vllm/pull/61815 |
+| #64509 Qwen3.5 fused norm+quant / gate+quant | 2026-10-30 | https://github.com/vllm-project/vllm/pull/64509 |
+
+Quick status check (one line per ref):
+
+```bash
+for n in 58815 55122 54521 52532 56084 64163 54076 62383 56088 54912 60843 52244 58449 55294 62847 64312 64315 65054 60967 54948 65642 65836 65859 60909 60068 59740 58863 64199 64770; do
+  gh api repos/vllm-project/vllm/pulls/$n --jq '"\(.number) \(.state) merged=\(.merged) upd=\(.updated_at[0:10]) \(.title[0:60])"'
+done
+```
+
+## NVIDIA developer forums (forums.developer.nvidia.com)
+
+⚠️ Almost all qwen3.8-flash-next forum activity lives in the **DGX Spark / GB10
+category (GB20B GPU, sm_121)** — a cousin of **Jetson Thor (GB10B GPU, T5000
+SoM; compute capability 10.1 under CUDA 12.x, renumbered to 11.0 in CUDA 13;
+binary flavor `sm_110a`)**: same 128 GB unified memory class, but a different
+die, driver stack (DGX OS vs JetPack) and binaries. Techniques and configs
+transfer conceptually; kernels and images do not. Thor-specific items are
+marked. (Naming tripwire: marketing "GB10 Superchip" = the Spark SoC, whose
+GPU die is GB20B; Thor's die is GB10B — see meson `cuda.py` history.)
+
+| Thread | Topic | Scope |
+|--------|-------|-------|
+| [383269](https://forums.developer.nvidia.com/t/qwen3-8-flash-next-at-46-7-tok-s-on-jetson-agx-thor/383269) | **Jetson AGX Thor recipe (GB10B, sm_110a; 46.7 t/s, +34%): NVFP4 + dense-FP8 hybrid, BF16 KV, MTP=3; kv-cache-memory-bytes lesson** | **Thor** ✅ |
+| [385694](https://forums.developer.nvidia.com/t/jetson-thor-shutdown-reboot-during-heavy-llm-workloads/385694) | **Jetson Thor shutdown/reboot during heavy prefill (3.3 V rail drop; 90 W mode mitigates; NVIDIA asks about official 19 V PSU)** | **Thor** ✅ |
+| [387384](https://forums.developer.nvidia.com/t/nvidia-qwen3-8-flash-next-nvfp4-dflash2-on-a-single-dgx-spark-57-tok-s/387384) | NVIDIA NVFP4 + **DFlash2** on one Spark (~57 t/s), NVMe-backed PLE mmap; repo `roozich/Qwen3.8-Flash-Spark` | GB10 |
+| [388057](https://forums.developer.nvidia.com/t/qwen3-8-on-one-dgx-spark-400-task-follow-up-on-low-thinking-parallel-reasoning-and-thinking-budgets/388057) | 400-task study: Flash-Next low-thinking 384/400 @1.72 min/correct; 32K budget 387 @2.99; deep 364 @4.00 (TensorFold 0.6.0) | GB10 |
+| [388583](https://forums.developer.nvidia.com/t/qwen3-8-flash-next-chat-template-got-updated/388583) | Qwen commit `df589464`: response template + generation tags; `chat_template.jinja` unchanged, duplicate removed from tokenizer_config | both |
+| [389131](https://forums.developer.nvidia.com/t/dgx-spark-gb10-cdmm-driver-mode-stalls-weight-loading-at-22-mb-s-nvreg-coherentgpumemorymode-numa-fixes-it/389131) | **CDMM `driver` mode stalls weight loading at ~22 MB/s**; `NVreg_CoherentGPUMemoryMode=numa` + reboot fixes it (21.9 GB in 50 s; startup 48 min → 6 min) | GB10/Thor (UMA) |
+| [387486](https://forums.developer.nvidia.com/t/nvidia-spark-local-inference-serving-guides-for-single-and-dual-dgx-spark/387486) | flare-spark serving guides (NVIDIA `spark-local-inference`, single/dual Spark) | GB10 |
+| [381228](https://forums.developer.nvidia.com/t/qwen3-8-flash-next/381228) | Main DGX Spark thread (300+ posts; indexer_budget, HashK, quant wars) | GB10 |
+| [385463](https://forums.developer.nvidia.com/t/six-weeks-optimizing-qwen3-8-flash-next-on-one-dgx-spark-67-5-tok-s-median-decode-80-on-structured-work-reproducible-recipe-with-raw-data/385463) | Six-weeks recipe: 69.3 median / 91.9 @6 streams, 14-patch build — the reference stack | GB10 |
+| [382733](https://forums.developer.nvidia.com/t/up-to-70tok-s-qwen3-8-flash-next-int4-autoround/382733) | Int4-AutoRound, ~70 t/s (300+ posts, very active) | GB10 |
+| [384765](https://forums.developer.nvidia.com/t/velogb10-v0-7-0-release-qwen3-8-flash-next-tp-2-186-tok-sec-single-at-137-tok-sec-on-code/384765) | veloGB10 engine releases (TP=2 @ 186 t/s, single 137) — **GB10-only engine (sm_121); ideas portable, binaries not** | GB10 |
+| [383781](https://forums.developer.nvidia.com/t/athenas-engine-deepseek-and-qwen3-8-next-1-126-tokens-s-prefill-32-tokens-s-decode-256k-ctx-on-1dgx-spark/383781) | Athena's Engine (1126 t/s prefill flat to 256k) | GB10 |
+| [382476](https://forums.developer.nvidia.com/t/qwen3-8-flash-next-on-1-2-and-4-dgx-sparks-with-nvidias-official-nvfp4-quant-64-tok-s-peak-single-stream/382476) | 1/2/4 Sparks NVFP4 (tonyd2wild, staged-PLE/MTP/FP8-KV foundation) | GB10 |
+| [382073](https://forums.developer.nvidia.com/t/qwen3-8-flash-next-reaches-1-023-9-tok-s-prefill-on-a-single-dgx-spark-gb10/382073) | 1023.9 t/s prefill write-up (llama.cpp, path-topology method) | GB10 |
+| [382697](https://forums.developer.nvidia.com/t/qwen3-8-flash-next-glm-5-3-flash-deepseek-v4-flash-on-2x-dgx-spark-prefill-ttft-swe-bench-pro/382697) | Qwen vs GLM-5.3 vs DeepSeek-V4 comparison | GB10 |
+| [382522](https://forums.developer.nvidia.com/t/which-single-spark-qwen3-8-flash-next-thread-is-the-best/382522) | Roundup of single-Spark recipes | GB10 |
+| [381413](https://forums.developer.nvidia.com/t/qwen3-8-flash-next-176b-now-available/381413) | NVIDIA NIM launch announcement (day-0 stacks) | both |
+| [381337](https://forums.developer.nvidia.com/t/qwen-3-8-flash-next/381337) | DGX Spark projects thread | GB10 |
+
+Useful non-thread URLs:
+
+- Jetson AI Lab official Thor tutorial: https://www.jetson-ai-lab.com/models/qwen3-8-flash-next/ — **Thor** ✅
+- Forum search API for sweeps: `https://forums.developer.nvidia.com/search.json?q=<query>`
+
+## Community repos (recipes and engines)
+
+| Repo | What | Scope |
+|------|------|-------|
+| https://github.com/salient-data/qwen38-next-dgx-recipe | Best reproducible vLLM recipe (14 patches, 69.3 median) | GB10 |
+| https://github.com/blazux/qwen3.8-Flash-DGX | Original single-Spark vLLM + PLE mmap skeleton (our patch lineage) | GB10 |
+| https://github.com/tonyd2wild/Qwen3.8-Flash-Next-NVFP4-DGX-Spark | staged-PLE / reduced-vocab MTP / FP8-KV foundation | GB10 |
+| https://github.com/mouwp2026/qwen3.8-flash-next-gx10-mtp-hashk | HashK R=4 in-RAM PLE runtime port (2.3 ms/op gather) | GB10 (GX10) |
+| https://github.com/Yuepixel/tensorfold-qwen38-exl3-lookup | TensorFold EXL3, 2.4x prefill + prompt-lookup drafter | GB10 |
+| https://github.com/xangel82/Athena-Engine | Athena engine (1126 t/s prefill) | GB10 |
+| https://github.com/roozich/Qwen3.8-Flash-Spark | NVIDIA NVFP4 + DFlash2 recipe, NVMe PLE mmap (~57 t/s single Spark) | GB10 |
+| https://github.com/NautilusWu/qwen3.8_study | 7-part 400-task study: thinking budgets, parallel branches, reasoning loops | GB10 |
+
+All community repos above target Spark/GB10 — no Thor port exists yet (as of
+2026-10-31). Techniques port; binaries and kernels do not.
+
+## HF checkpoints tracked
+
+| Checkpoint | Note |
+|------------|------|
+| https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound | **Our serving checkpoint** — indexer knobs edited in snapshot (see notes); hub copy is stock |
+| https://huggingface.co/RadixArk/Qwen3.8-Flash-Next-NVFP4 | NVFP4 base of the Thor recipe (383269); stock config |
+| https://huggingface.co/nvidia/Qwen3.8-Flash-Next-NVFP4 | NVIDIA official NVFP4 (used by salient-data recipe) |
+| https://huggingface.co/nvidia/Qwen3.8-Flash-Next-FP4-Local | NVIDIA official FP4-Local (DGX Spark recipe default; best-quality FP4 reports; CSF scales need #64312) |
+| https://huggingface.co/RedHatAI/Qwen3.8-Flash-Next-NVFP4 | Red Hat NVFP4 variant (see #64770 for more) |
+| https://huggingface.co/local-inference-lab/Qwen3.8-Flash-Next-NVFP4 | QAD distilled — quality above NVIDIA baseline (A/B candidate) |
+| https://huggingface.co/Qwen/Qwen3.8-Flash-Next | Official BF16 (+ FP8 variants under Qwen/) |
+| https://huggingface.co/pastoriomarco/Qwen3.8-Flash-Next-NVFP4-FP8-Hybrid-Delta | **Thor hybrid reference** — RadixArk NVFP4 + 300 dense FP8 side layers; 46.7 tok/s C1 on SM110a (+34%) |
+| https://huggingface.co/Saren/Qwen3.8-Flash-Next-W4A16-AutoRound-hybrid-MTP_int4RTN | Intel W4A16 + int8 head + FP8 side layers + int4 MTP; fastest standalone hybrid (~50–62 tok/s on GB10) |
+| https://huggingface.co/intel-ai/Qwen3.8-Flash-Next-MXFP4-BF16Attn-BF16MTP-PLEMXFP8-MXFP8HC-CT-AutoRound | Intel MXFP4 experts + MXFP8 PLE/HC, BF16 attn/MTP; quality parity, vLLM 0.32.1rc1 + HC patch |
+| https://huggingface.co/doth4580/Qwen3.8-Flash-Next-DotH-MTP-MXFP8 | Better MTP head for NVIDIA FP4-Local (also BF16 variant) |
+| https://huggingface.co/JMNI-Labs/Qwen3.8-Flash-Next-CSF-QAD-FLARE | CSF-QAD + Flare TP2 + DFlash2 packages for 2× Spark |
+| https://huggingface.co/halt95/Qwen3.8-Flash-Next-PLE-INT6-Merlin | PLE INT6 pack: 38.74 GiB vs 47.68 GiB FP8; 98.4% greedy agreement (Merlin runtime) |
