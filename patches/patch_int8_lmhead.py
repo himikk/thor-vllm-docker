@@ -34,9 +34,10 @@ def apply():
         hidden_states: torch.Tensor,
         lm_head: VocabParallelEmbedding,
         embedding_bias: torch.Tensor | None,
+        skip_gather: bool = False,
     ) -> torch.Tensor | None:
         # Get the logits for the next tokens.
-        logits = lm_head.quant_method.apply(lm_head, hidden_states, bias=embedding_bias)'''
+        logits = self._apply_head(lm_head, hidden_states, embedding_bias)'''
 
     # Also handle v1 patch (replace the entire v1 block)
     old_v1_start = '''    def _get_logits(
@@ -52,6 +53,7 @@ def apply():
         hidden_states: torch.Tensor,
         lm_head: VocabParallelEmbedding,
         embedding_bias: torch.Tensor | None,
+        skip_gather: bool = False,
     ) -> torch.Tensor | None:
         # DGX_SPARK_INT8_LMHEAD_V2: Batched 2D INT8 GEMV — single kernel launch
         if not hasattr(self, '_int8v2_initialized'):
@@ -156,7 +158,7 @@ def apply():
                 logits = logits + embedding_bias
             return logits
 
-        logits = lm_head.quant_method.apply(lm_head, hidden_states, bias=embedding_bias)'''
+        logits = self._apply_head(lm_head, hidden_states, embedding_bias)'''
 
     # Try replacing v1 first
     if old_v1_start in content:
@@ -188,5 +190,3 @@ def apply():
 
 if __name__ == "__main__":
     apply()
-
-(End of file - total 190 lines)

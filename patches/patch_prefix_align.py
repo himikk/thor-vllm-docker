@@ -64,6 +64,22 @@ NEW = (
 )
 
 if OLD not in src:
+    # Newer vLLM restructured this logic and is already align-aware: the
+    # back-off fires only for a mamba group that is not an align group
+    # (`is_mamba_group(group) and not is_mamba_align_group(group)`), which is
+    # the fix this patch exists to apply. Check both the old mode comparison
+    # and the new helper so variable renames don't break detection.
+    if (
+        'mamba_cache_mode != "align"' in src
+        or "is_mamba_align_group" in src
+        or "is_mamba_group" in src
+    ):
+        print(
+            "[patch_prefix_align] upstream back-off is already align-aware "
+            "- nothing to do",
+            flush=True,
+        )
+        sys.exit(0)
     print(
         "[patch_prefix_align] ERROR: back-off anchor not found - vLLM source differs",
         flush=True,

@@ -1,16 +1,16 @@
 diff --git a/flashinfer/decode.py b/flashinfer/decode.py
-index dff3aafb..b745a0de 100644
+index 5404dd1..a8905e5 100644
 --- a/flashinfer/decode.py
 +++ b/flashinfer/decode.py
-@@ -2382,6 +2382,7 @@ def trtllm_batch_decode_with_kv_cache(
+@@ -3202,6 +3202,7 @@ def trtllm_batch_decode_with_kv_cache(
          The implementation backend, could be ``auto``/``xqa`` or ``trtllm-gen``. Defaults to ``auto``.
          When set to ``auto``, the backend will be chosen based on the device architecture and kernel availability.
          For sm_100 and sm_103 (blackwell architecture), ``auto`` will choose ``trtllm-gen`` backend.
 +        For sm_110 (blackwell architecture), ``auto`` will choose ``trtllm-gen`` backend.
          For sm_90 (hopper architecture) and sm_120/sm_121 (blackwell architecture), ``auto`` will choose ``xqa`` backend.
  
-     o_scale : Optional[float] = 1.0
-@@ -2474,7 +2475,7 @@ def trtllm_batch_decode_with_kv_cache(
+     q_len_per_req : Optional[int] = 1
+@@ -3484,7 +3485,7 @@ def trtllm_batch_decode_with_kv_cache(
  
      if backend == "auto":
          backend = (
@@ -18,59 +18,38 @@ index dff3aafb..b745a0de 100644
 +            "trtllm-gen" if get_compute_capability(query.device)[0] in (10, 11) else "xqa"
          )
  
-     if backend == "xqa":
+     if backend != "trtllm-gen" and bmm1_scale_log2 is not None:
 diff --git a/flashinfer/jit/fused_moe.py b/flashinfer/jit/fused_moe.py
-index 2e6bee2e..2ec6741b 100644
+index f9dec47..e9b6158 100644
 --- a/flashinfer/jit/fused_moe.py
 +++ b/flashinfer/jit/fused_moe.py
-@@ -281,7 +281,7 @@ def gen_trtllm_gen_fused_moe_sm100_module() -> JitSpec:
+@@ -303,7 +303,7 @@ def gen_trtllm_gen_fused_moe_sm100_module(enable_rubin: bool = False) -> JitSpec
  
-     # currently only support Blackwell
+     # currently only support Blackwell (SM107 compiles as sm100f)
      nvcc_flags = current_compilation_context.get_nvcc_flags_list(
--        supported_major_versions=[10, 12]
-+        supported_major_versions=[10, 11, 12]
+-        supported_major_versions=[10, 12],
++        supported_major_versions=[10, 11, 12],
+         map_sm107_to_100f=True,
      )
  
-     return gen_jit_spec(
 diff --git a/flashinfer/jit/moe_utils.py b/flashinfer/jit/moe_utils.py
-index 55354511..d9ab2734 100644
+index 746d5b9..0474878 100644
 --- a/flashinfer/jit/moe_utils.py
 +++ b/flashinfer/jit/moe_utils.py
-@@ -70,7 +70,7 @@ def gen_moe_utils_module() -> JitSpec:
-     ]
- 
+@@ -84,7 +84,7 @@ def gen_moe_utils_module() -> JitSpec:
+     # module only requires __CUDA_ARCH__ >= 900 (PDL guards), and moe_sort's
+     # routing kernels are documented as SM90+ (grid-sync).
      nvcc_flags += current_compilation_context.get_nvcc_flags_list(
--        supported_major_versions=[10]
-+        supported_major_versions=[10, 11]
+-        supported_major_versions=[9, 10], map_sm107_to_100f=True
++        supported_major_versions=[9, 10, 11], map_sm107_to_100f=True
      )
  
      return gen_jit_spec(
-diff --git a/flashinfer/mla/_core.py b/flashinfer/mla/_core.py
-index 16d1770f..ab02b64f 100644
---- a/flashinfer/mla/_core.py
-+++ b/flashinfer/mla/_core.py
-@@ -650,6 +650,7 @@ def trtllm_batch_decode_with_kv_cache_mla(
-         The implementation backend, could be ``auto``/``xqa``, ``trtllm-gen``, or ``cute-dsl``. Defaults to ``auto``.
-         When set to ``auto``, the backend will be chosen based on the device architecture and kernel availability.
-         For sm_100 and sm_103 (blackwell architecture), ``auto`` will choose ``trtllm-gen`` backend.
-+        For sm_110 (blackwell architecture), ``auto`` will choose ``trtllm-gen`` backend.
-         For sm_120 (blackwell architecture), ``auto`` will choose ``xqa`` backend.
-     is_var_seq : bool
-         Whether the sequence length is variable.
-@@ -682,7 +683,7 @@ def trtllm_batch_decode_with_kv_cache_mla(
-     """
-     if backend == "auto":
-         backend = (
--            "trtllm-gen" if get_compute_capability(query.device)[0] == 10 else "xqa"
-+            "trtllm-gen" if get_compute_capability(query.device)[0] in (10, 11) else "xqa"
-         )
-     if isinstance(bmm1_scale, torch.Tensor):
-         assert bmm1_scale.dtype == torch.float32
 diff --git a/flashinfer/xqa.py b/flashinfer/xqa.py
-index 0fe67cbd..668441c9 100755
+index 32aff1b..36cdbc1 100755
 --- a/flashinfer/xqa.py
 +++ b/flashinfer/xqa.py
-@@ -314,8 +314,8 @@ def xqa(
+@@ -399,8 +399,8 @@ def xqa(
          assert k_sf_cache is not None, "K SF cache is required when NVFP4 KV is used"
          assert v_sf_cache is not None, "V SF cache is required when NVFP4 KV is used"
  
@@ -81,5 +60,3 @@ index 0fe67cbd..668441c9 100755
  
      xqa_module = get_xqa_module(
          q.dtype,
-
-(End of file - total 83 lines)

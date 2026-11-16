@@ -19,13 +19,22 @@ import pathlib
 import sys
 import sysconfig
 
-P = pathlib.Path(
-    sysconfig.get_paths()["purelib"]
-) / "vllm/v1/core/kv_cache_utils.py"
+# The function moved kv_cache_utils.py -> kv_cache_planning.py (Oct 2026).
+CANDIDATES = [
+    "vllm/v1/core/kv_cache_planning.py",
+    "vllm/v1/core/kv_cache_utils.py",
+]
 SENTINEL = "# thor-kv-unify-pad:"
 
-if not P.exists():
-    print(f"[patch_kv_unify_pad] ERROR: {P} not found", flush=True)
+purelib = pathlib.Path(sysconfig.get_paths()["purelib"])
+P = next((purelib / rel for rel in CANDIDATES if (purelib / rel).exists()), None)
+
+if P is None:
+    print(
+        "[patch_kv_unify_pad] ERROR: none of "
+        f"{', '.join(CANDIDATES)} found",
+        flush=True,
+    )
     sys.exit(1)
 
 src = P.read_text()

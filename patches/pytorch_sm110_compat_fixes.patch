@@ -1,79 +1,40 @@
-From 4a101d59ef5b46f679eb1c62f790810227b8769f Mon Sep 17 00:00:00 2001
-From: himikk <himikk@gmail.com>
-Date: Thu, 7 May 2026 14:37:46 +0500
-Subject: [PATCH] Add Jetson Thor (sm_110/sm_110a) support
-
-- CUDALoops.cuh: add sm_110 to vec8 kernel compile-time and runtime gates
-- CublasHandlePool.cpp: add sm_110 to 32MiB workspace allocation
-- _triton.py: include sm_110 in datacenter Blackwell TMA detection (< 12.0)
-- cuda_env.py: include sm_110 in is_datacenter_blackwell_arch (< 120)
-
-Authored by Claude.
----
- aten/src/ATen/cuda/CublasHandlePool.cpp  |  2 +-
- aten/src/ATen/native/cuda/CUDALoops.cuh  | 12 ++++++------
- torch/_inductor/codegen/cuda/cuda_env.py |  2 +-
- torch/utils/_triton.py                   |  2 +-
- 4 files changed, 9 insertions(+), 9 deletions(-)
-
-diff --git a/aten/src/ATen/cuda/CublasHandlePool.cpp b/aten/src/ATen/cuda/CublasHandlePool.cpp
-index dc9f19a670a..12b1a6cce28 100644
---- a/aten/src/ATen/cuda/CublasHandlePool.cpp
-+++ b/aten/src/ATen/cuda/CublasHandlePool.cpp
-@@ -178,7 +178,7 @@ size_t parseChosenWorkspaceSize() {
- #else
-   /* :4096:2:16:8 default, 32MiB for Hopper and Blackwell */
-   cudaDeviceProp* properties = at::cuda::getCurrentDeviceProperties();
--  const bool use32mb = properties != nullptr && (properties->major == 9 || properties->major == 10 || properties->major == 12);
-+  const bool use32mb = properties != nullptr && (properties->major == 9 || properties->major == 10 || properties->major == 11 || properties->major == 12);
-   const size_t default_size = use32mb ? 4096 * 8 * 1024 : 4096 * 1024 * 2 + 16 * 1024 * 8;
- #endif
- 
 diff --git a/aten/src/ATen/native/cuda/CUDALoops.cuh b/aten/src/ATen/native/cuda/CUDALoops.cuh
-index ed8c5ae9f05..cfa4a4beec4 100644
+index acb13ff..d33d28b 100644
 --- a/aten/src/ATen/native/cuda/CUDALoops.cuh
 +++ b/aten/src/ATen/native/cuda/CUDALoops.cuh
-@@ -161,12 +161,12 @@ constexpr auto calc_io_size(){
- #ifndef USE_ROCM
- // To save on binary size of libtorch_cuda.so, we split the vectorized_elementwise_kernel
- // into two: one for vec_size=8 and one for vec_size=[2, 4], since vec8 is going to be
--// used on sm_90 and sm_10x exclusively.
-+// used on sm_90, sm_10x, and sm_11x exclusively.
- template <int vec_size, typename func_t, typename array_t>
- C10_LAUNCH_BOUNDS_1(num_threads())
- __global__ void vectorized_elementwise_kernel(int N, func_t f, array_t data) {
-   if constexpr (vec_size == 8) {
+@@ -235,15 +235,15 @@ __global__ void vectorized_elementwise_kernel(int N, func_t f, array_t data) {
+         "work size supports only sm_10x. Please report an issue on GitHub.");
+ #endif
+   } else if constexpr (vec_size == 8) {
 -#if __CUDA_ARCH__ / 100 == 9 || __CUDA_ARCH__ / 100 == 10
 +#if __CUDA_ARCH__ / 100 == 9 || __CUDA_ARCH__ / 100 == 10 || __CUDA_ARCH__ / 100 == 11
-     using traits = function_traits<func_t>;
      constexpr auto io_size = calc_io_size<func_t>();
-     int remaining = N - io_block_work_size<io_size>() * blockIdx.x;
-@@ -195,8 +195,8 @@ __global__ void vectorized_elementwise_kernel(int N, func_t f, array_t data) {
-       elementwise_kernel_helper(f, policy);
-     }
+     constexpr auto tws = elems_per_thread<io_size>();
+     vectorized_elementwise_kernel_impl<vec_size, tws>(N, f, data);
  #else
--    CUDA_KERNEL_ASSERT(false && "Fatal! vectorized_elementwise_kernel<8,...> supports only sm_90 and sm_10x. Please report an issue on GitHub.");
+     CUDA_KERNEL_ASSERT(
+       false && "Fatal! vectorized_elementwise_kernel<8,...> supports only "
+-      "sm_90 and sm_10x. Please report an issue on GitHub.");
 -#endif // __CUDA_ARCH__ / 100 == 9 || __CUDA_ARCH__ / 100 == 10
-+    CUDA_KERNEL_ASSERT(false && "Fatal! vectorized_elementwise_kernel<8,...> supports only sm_90, sm_10x, and sm_11x. Please report an issue on GitHub.");
++      "sm_90, sm_10x, and sm_11x. Please report an issue on GitHub.");
 +#endif // __CUDA_ARCH__ / 100 == 9 || __CUDA_ARCH__ / 100 == 10 || __CUDA_ARCH__ / 100 == 11
    } else {
-     using traits = function_traits<func_t>;
      constexpr auto io_size = calc_io_size<func_t>();
-@@ -315,10 +315,10 @@ static inline void launch_vectorized_kernel(
-   uint16_t vec_size = 16 / static_cast<uint16_t>(sizeof(cpp_type));
+     constexpr auto tws = elems_per_thread<io_size>();
+@@ -355,9 +355,9 @@ static inline void launch_vectorized_kernel(
+   }
    vec_size = std::min<uint16_t>(vec_size, max_vec_size);
    // due to excessive binary size the `vectorized_elementwise_kernel` of
 -  // the size 8 is compiled for sm_90 and sm_10x only.
 +  // the size 8 is compiled for sm_90, sm_10x, and sm_11x only.
    // TODO: Lift this limitation when CUDA 12.x support is fully dropped
-   cudaDeviceProp* p = at::cuda::getDeviceProperties(stream.device().index());
 -  if (p->major != 9 && p->major != 10) {
 +  if (p->major != 9 && p->major != 10 && p->major != 11) {
      vec_size = std::min<uint16_t>(vec_size, 4);
    }
  #if !defined(CUDA_VERSION) || CUDA_VERSION < 12080
 diff --git a/torch/_inductor/codegen/cuda/cuda_env.py b/torch/_inductor/codegen/cuda/cuda_env.py
-index e12bd94d2a6..00d7e84346f 100644
+index e12bd94..00d7e84 100644
 --- a/torch/_inductor/codegen/cuda/cuda_env.py
 +++ b/torch/_inductor/codegen/cuda/cuda_env.py
 @@ -33,7 +33,7 @@ def is_datacenter_blackwell_arch() -> bool:
@@ -86,10 +47,10 @@ index e12bd94d2a6..00d7e84346f 100644
  
  @clear_on_fresh_cache
 diff --git a/torch/utils/_triton.py b/torch/utils/_triton.py
-index 075aa5a3322..ef8eba8078b 100644
+index a8e78db..897357d 100644
 --- a/torch/utils/_triton.py
 +++ b/torch/utils/_triton.py
-@@ -118,7 +118,7 @@ def has_datacenter_blackwell_tma_device() -> bool:
+@@ -161,7 +161,7 @@ def has_datacenter_blackwell_tma_device() -> bool:
      if (
          torch.cuda.is_available()
          and torch.cuda.get_device_capability() >= (10, 0)
@@ -98,8 +59,3 @@ index 075aa5a3322..ef8eba8078b 100644
          and not torch.version.hip
      ):
          return has_triton_tma_device() and has_triton_tensor_descriptor_host_tma()
--- 
-2.43.0
-
-
-(End of file - total 103 lines)
