@@ -4,6 +4,13 @@ build-metadata.yaml
 wheels/
 runs/
 tmp/
+data/
+
+# Local agent / tooling state
+.lcm/
+.omo/
+.tmp-op/
+nohup.out
 
 # IDE / editor
 .vscode/
