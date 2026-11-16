@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.6
 
-ARG BUILD_JOBS=12
+ARG BUILD_JOBS=8
 ARG OPT_FLASHINFER="true"
 ARG OPT_INT8_LMHEAD="false"
 # Python version. Default 3.12 = the Ubuntu 24.04 system interpreter (no PPA).
@@ -78,18 +78,30 @@ ENV TORCH_CUDA_ARCH_LIST=${TORCH_CUDA_ARCH_LIST} \
 RUN cat > /usr/local/bin/git-cache-sync <<'SCRIPT' && chmod +x /usr/local/bin/git-cache-sync
 #!/bin/bash
 set -e
+# Authenticate GitHub clones when the build was given the optional token
+# secret (see build.sh). Authenticated clone limits are much higher; the
+# unauthenticated 403s look like "could not read Username" in build logs.
+if [ -r /run/secrets/github_token ]; then
+    echo ">>> [${NAME}] github token: present"
+    export GIT_ASKPASS=/usr/local/bin/git-askpass-github
+    export GIT_TERMINAL_PROMPT=0
+else
+    echo ">>> [${NAME}] github token: absent"
+fi
 NAME="$1"; URL="$2"; REF="$3"; DEST="$4"
 CACHE="/repo-cache/${NAME}"
 
 reclone() {
     echo ">>> [${NAME}] fresh clone from ${URL}"
     rm -rf "${CACHE}"
-    git clone --recursive "${URL}" "${CACHE}"
+    # Serialize submodule fetches: ~40 parallel clones from one IP trip
+    # GitHub's secondary rate limit (403 -> "could not read Username").
+    git -c submodule.fetchJobs=1 clone --recursive "${URL}" "${CACHE}"
     if [ "${REF}" != "main" ] && [ -n "${REF}" ]; then
         cd "${CACHE}"
         git checkout "${REF}"
         git submodule sync --recursive
-        git submodule update --init --recursive --force
+        git -c submodule.fetchJobs=1 submodule update --init --recursive --force -j 1
     fi
 }
 
@@ -102,9 +114,14 @@ update_cached() {
     git clean -fdx 2>/dev/null || true
     git fetch origin --prune
     git fetch origin --tags --force
+    # REFS are pinned to exact SHAs; explicit fetch makes a bare-SHA ref
+    # resolvable even when unreachable from advertised heads (GitHub
+    # allows fetch-by-SHA). Harmless no-op for tags/branches.
+    git fetch --force origin "${REF}" 2>/dev/null || true
     git checkout --detach "origin/${REF}" 2>/dev/null || git checkout "${REF}" || return 1
     git submodule sync --recursive
-    git submodule update --init --recursive --force --depth=1 || git submodule update --init --recursive --force || return 1
+    git -c submodule.fetchJobs=1 submodule update --init --recursive --force --depth=1 -j 1 || \
+        git -c submodule.fetchJobs=1 submodule update --init --recursive --force -j 1 || return 1
     git gc --auto 2>/dev/null || true
 }
 
@@ -119,6 +136,16 @@ mkdir -p "$(dirname "${DEST}")"
 rm -rf "${DEST}"
 cp -a "${CACHE}" "${DEST}"
 echo ">>> [${NAME}] synced to ${DEST}"
+SCRIPT
+
+# Askpass helper for authenticated GitHub clones (reads the BuildKit token
+# secret; the secret is only mounted into the git-cache-sync RUNs).
+RUN cat > /usr/local/bin/git-askpass-github <<'SCRIPT' && chmod +x /usr/local/bin/git-askpass-github
+#!/bin/sh
+case "$1" in
+  *Username*) echo "x-access-token" ;;
+  *Password*) cat /run/secrets/github_token ;;
+esac
 SCRIPT
 
 # Idempotent patch helper: skip if patch is already applied (reverse-applies cleanly)
@@ -157,6 +184,7 @@ WORKDIR /workspace/pytorch
 
 ARG PYTORCH_REF
 RUN --mount=type=cache,id=repo-cache,target=/repo-cache \
+    --mount=type=secret,id=github_token,required=false \
     git-cache-sync pytorch https://github.com/pytorch/pytorch.git "${PYTORCH_REF}" /workspace/pytorch/src
 
 WORKDIR /workspace/pytorch/src
@@ -187,15 +215,15 @@ RUN mkdir -p third_party/cutlass/examples/python/CuTeDSL/blackwell && \
 COPY patches/pytorch_sm110_compat_fixes.patch ./
 RUN git-apply-once pytorch_sm110_compat_fixes.patch
 
-COPY patches/pytorch_cutlass450_compat.patch ./
-RUN git-apply-once pytorch_cutlass450_compat.patch
+# cutlass450 compat (can_implement hw_info arg) is upstream since torch v2.14;
+# patches/pytorch_cutlass450_compat.patch kept for older pin overrides only.
 
 RUN --mount=type=cache,id=global-ccache,target=/root/.ccache \
     --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
     export BLAS=Eigen && \
     echo '>>> BLAS backend: Eigen' && \
     ccache -s -v | head -10 && \
-    python3 setup.py bdist_wheel -d /workspace/wheels && \
+    python3 -m build --wheel --no-isolation --outdir /workspace/wheels && \
     uv pip install /workspace/wheels/torch-*.whl && \
     ccache -s -v
 
@@ -203,6 +231,7 @@ RUN --mount=type=cache,id=global-ccache,target=/root/.ccache \
 WORKDIR /workspace/vision
 ARG TORCHVISION_REF
 RUN --mount=type=cache,id=repo-cache,target=/repo-cache \
+    --mount=type=secret,id=github_token,required=false \
     git-cache-sync vision https://github.com/pytorch/vision.git "${TORCHVISION_REF}" /workspace/vision/src
 
 WORKDIR /workspace/vision/src
@@ -218,6 +247,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends sox libsox-dev 
     rm -rf /var/lib/apt/lists/*
 
 RUN --mount=type=cache,id=repo-cache,target=/repo-cache \
+    --mount=type=secret,id=github_token,required=false \
     git-cache-sync audio https://github.com/pytorch/audio.git "${TORCHAUDIO_REF}" /workspace/audio/src
 
 WORKDIR /workspace/audio/src
@@ -247,6 +277,16 @@ RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
     uv pip install "apache-tvm-ffi<0.2" filelock pynvml requests tqdm
 
 # ============================================================
+#  Det top-k kernel (_C_det) — compiled here (devel + torch),
+#  copied into the runtime-only runner stage.
+# ============================================================
+
+FROM base AS det-kernel-builder
+
+COPY patches/kernel-det/ /work/
+RUN DET_ARCH=110a DET_BUILD_DIR=/out python3 /work/build_det.py
+
+# ============================================================
 #  CUTLASS
 # ============================================================
 
@@ -260,7 +300,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 RUN --mount=type=cache,id=repo-cache,target=/repo-cache \
-    if [ ! -d "/repo-cache/cutlass/.git" ]; then \
+    if [ ! -d "/repo-cache/cutlass/.git" ] || \
+       ! git -C /repo-cache/cutlass rev-parse --verify "origin/${CUTLASS_VERSION}" >/dev/null 2>&1; then \
         rm -rf /repo-cache/cutlass && \
         git clone --branch ${CUTLASS_VERSION} --recursive --depth=1 \
             https://github.com/NVIDIA/cutlass.git /repo-cache/cutlass; \
@@ -313,6 +354,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR ${VLLM_BASE_DIR}
 ARG TRITON_REF
 RUN --mount=type=cache,id=repo-cache,target=/repo-cache \
+    --mount=type=secret,id=github_token,required=false \
     git-cache-sync triton https://github.com/triton-lang/triton.git "${TRITON_REF}" ${VLLM_BASE_DIR}/triton
 
 WORKDIR ${VLLM_BASE_DIR}/triton
@@ -352,6 +394,7 @@ ENV FLASHINFER_CUDA_ARCH_LIST=${FLASHINFER_CUDA_ARCH_LIST}
 WORKDIR ${VLLM_BASE_DIR}
 ARG FLASHINFER_REF
 RUN --mount=type=cache,id=repo-cache,target=/repo-cache \
+    --mount=type=secret,id=github_token,required=false \
     git-cache-sync flashinfer https://github.com/flashinfer-ai/flashinfer.git "${FLASHINFER_REF}" /workspace/flashinfer
 
 WORKDIR /workspace/flashinfer
@@ -372,10 +415,18 @@ RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
     --mount=type=cache,id=cubins-cache,target=/workspace/flashinfer/flashinfer-cubin/flashinfer_cubin/cubins \
     sed -i -e 's/license = "Apache-2.0"/license = { text = "Apache-2.0" }/' \
            -e '/license-files/d' pyproject.toml && \
-    uv build --no-build-isolation --wheel . --out-dir=/workspace/wheels -v && \
-    cd flashinfer-cubin && uv build --no-build-isolation --wheel . --out-dir=/workspace/wheels -v && \
-    cd ../flashinfer-jit-cache && uv build --no-build-isolation --wheel . --out-dir=/workspace/wheels -v && \
+    sed -i -e 's/timeout: int = 10/timeout: int = 120/' \
+           -e 's/retries: int = 3/retries: int = 5/' flashinfer/artifacts.py && \
+    uv build --python /usr/bin/python3 --no-build-isolation --wheel . --out-dir=/workspace/wheels -v && \
+    cd flashinfer-cubin && uv build --python /usr/bin/python3 --no-build-isolation --wheel . --out-dir=/workspace/wheels -v && \
     cd .. && git rev-parse HEAD > /workspace/wheels/.commit
+
+# The 0.7.x flashinfer-jit-cache package is a metadata-only shim whose only
+# dependency is a per-arch provider wheel (flashinfer-jit-cache-<tag>) that
+# upstream publishes to their index. Building the real provider locally is a
+# separate AOT pipeline, so we skip it here: flashinfer-python does not depend
+# on it. The runner installs the prebuilt sm110a provider (see the RUN after
+# the main install) so kernels are AOT instead of JIT-compiled at startup.
 
 FROM scratch AS flashinfer-export
 COPY --from=flashinfer-builder /workspace/wheels /
@@ -389,6 +440,7 @@ FROM base AS quant_kernels-builder
 WORKDIR /workspace
 ARG QUANT_KERNELS_REF
 RUN --mount=type=cache,id=repo-cache,target=/repo-cache \
+    --mount=type=secret,id=github_token,required=false \
     git-cache-sync quant-kernels https://github.com/himikk/vllm-quant-kernels.git "${QUANT_KERNELS_REF}" /workspace/quant_kernels
 
 WORKDIR /workspace/quant_kernels
@@ -407,6 +459,71 @@ RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
 FROM scratch AS quant_kernels-export
 COPY --from=quant_kernels-builder /workspace/wheels /
 
+# ============================================================
+#  vLLM external projects — vendored sources.
+#  On the 94e pin cmake/external_projects/ network-fetches 7
+#  repos at wheel-build time; a single GitHub flake (submodule
+#  clone inside FetchContent) aborts a 2-hour build. Each project
+#  has a *_SRC_DIR escape hatch — pre-fetch every one of them as
+#  codeload tarballs pinned to the exact SHAs from the .cmake
+#  files (network determinism, no git history, cacheable layers).
+#  Nested cutlass submodules are placed at their expected paths:
+#    MSA  python/fmha_sm100/cutlass  -> cutlass @ 098de2a6
+#    FA   csrc/cutlass               -> cutlass @ 62750a2b (unchanged)
+#    DeepSelect csrc/3rdparty/cutlass -> cutlass @ ae6bccf3 (new ext project)
+#  (FA's composable_kernel/aiter submodules are ROCm-only.)
+#  All used by runtime JIT or wheel install rules; FlashKDA and
+#  qutlass are arch-gated off on sm_110a but still fetched.
+# ============================================================
+FROM base AS vllm-ext-sources
+
+ARG EXT=/opt/ext
+RUN mkdir -p "${EXT}" /tmp/dl \
+        "${EXT}/fmha_sm100" "${EXT}/fmha-sm100-cutlass" "${EXT}/flashmla" \
+        "${EXT}/flashkda" "${EXT}/qutlass" "${EXT}/tml-fa4" \
+        "${EXT}/flash-attention" "${EXT}/fa-cutlass" "${EXT}/triton-kernels" \
+        "${EXT}/deepselect" "${EXT}/deepselect-cutlass" \
+    && cd /tmp/dl && \
+    curl -fsSL -o msa.tgz         https://codeload.github.com/vllm-project/MSA/tar.gz/14437868b453b3efc858878e24754cb5523e7d69 && \
+    curl -fsSL -o cutlass-eb.tgz  https://codeload.github.com/NVIDIA/cutlass/tar.gz/098de2a652cf8f00fd70b2df54051c7eccbb855a && \
+    curl -fsSL -o flashmla.tgz    https://codeload.github.com/vllm-project/FlashMLA/tar.gz/b18ed7442d7da2fdc38eac11436e28acc04cb1e6 && \
+    curl -fsSL -o flashkda.tgz    https://codeload.github.com/vllm-project/FlashKDA/tar.gz/9d9e928edc42475a67a523dd37814540d105f51c && \
+    curl -fsSL -o qutlass.tgz     https://codeload.github.com/IST-DASLab/qutlass/tar.gz/e74319e3405ce6d71965732880f5dc1f52371f64 && \
+    curl -fsSL -o tmlfa4.tgz      https://codeload.github.com/vllm-project/tml-fa4/tar.gz/75765e76a9c2c012c1f6ecd64577eb646eb4d303 && \
+    curl -fsSL -o fa.tgz          https://codeload.github.com/vllm-project/flash-attention/tar.gz/8dd9eaea16a6c71d2cff4d57c925a84d333e2de2 && \
+    curl -fsSL -o fa-cutlass.tgz  https://codeload.github.com/NVIDIA/cutlass/tar.gz/62750a2b75c802660e4894434dc55e839f322277 && \
+    curl -fsSL -o deepselect.tgz  https://codeload.github.com/vllm-project/DeepSelect/tar.gz/d96d33afe1fab0d6066da49cdc91e64c2bee65ea && \
+    curl -fsSL -o ds-cutlass.tgz  https://codeload.github.com/NVIDIA/cutlass/tar.gz/ae6bccf341fb4410241f696ba06873023d5ce4ed && \
+    curl -fsSL -o tk.tgz          https://codeload.github.com/triton-lang/triton/tar.gz/v3.5.1 && \
+    tar xzf msa.tgz        --strip-components=1 -C "${EXT}/fmha_sm100" && \
+    tar xzf cutlass-eb.tgz --strip-components=1 -C "${EXT}/fmha-sm100-cutlass" && \
+    tar xzf flashmla.tgz   --strip-components=1 -C "${EXT}/flashmla" && \
+    tar xzf flashkda.tgz   --strip-components=1 -C "${EXT}/flashkda" && \
+    tar xzf qutlass.tgz    --strip-components=1 -C "${EXT}/qutlass" && \
+    tar xzf tmlfa4.tgz     --strip-components=1 -C "${EXT}/tml-fa4" && \
+    tar xzf fa.tgz         --strip-components=1 -C "${EXT}/flash-attention" && \
+    tar xzf fa-cutlass.tgz --strip-components=1 -C "${EXT}/fa-cutlass" && \
+    tar xzf deepselect.tgz --strip-components=1 -C "${EXT}/deepselect" && \
+    tar xzf ds-cutlass.tgz --strip-components=1 -C "${EXT}/deepselect-cutlass" && \
+    mkdir -p "${EXT}/fmha_sm100/python/fmha_sm100/cutlass" \
+             "${EXT}/flash-attention/csrc/cutlass" \
+             "${EXT}/deepselect/csrc/3rdparty/cutlass" && \
+    cp -a "${EXT}/fmha-sm100-cutlass/." "${EXT}/fmha_sm100/python/fmha_sm100/cutlass/" && \
+    cp -a "${EXT}/fa-cutlass/."         "${EXT}/flash-attention/csrc/cutlass/" && \
+    cp -a "${EXT}/deepselect-cutlass/." "${EXT}/deepselect/csrc/3rdparty/cutlass/" && \
+    mkdir -p "${EXT}/triton-kernels" && \
+    tar xzf tk.tgz --strip-components=3 -C "${EXT}/triton-kernels" \
+        triton-3.5.1/python/triton_kernels/triton_kernels && \
+    test -f "${EXT}/fmha_sm100/python/fmha_sm100/cutlass/include/cutlass/cutlass.h" && \
+    test -f "${EXT}/flash-attention/csrc/cutlass/include/cutlass/cutlass.h" && \
+    test -f "${EXT}/deepselect/csrc/3rdparty/cutlass/include/cutlass/cutlass.h" && \
+    test -f "${EXT}/deepselect/deep_select/__init__.py" && \
+    test -f "${EXT}/flashmla/flash_mla/flash_mla_interface.py" && \
+    test -f "${EXT}/fmha_sm100/python/fmha_sm100/api.py" && \
+    test -f "${EXT}/triton-kernels/triton_kernels/__init__.py" && \
+    echo "vllm-ext-sources: all vendored OK"
+
+# ============================================================
 # ============================================================
 #  vLLM
 # ============================================================
@@ -436,6 +553,24 @@ RUN --mount=type=bind,from=cutlass-source,target=/w/cu-src \
     cp -a /w/cu-src /opt/cutlass
 ENV VLLM_CUTLASS_SRC_DIR=/opt/cutlass
 
+# Vendored external-project sources (fmha_sm100/MSA + nested cutlass,
+# FlashMLA, FlashKDA, qutlass, tml-fa4, triton_kernels, flash-attention
+# + nested cutlass, DeepSelect + nested cutlass) — see the
+# vllm-ext-sources stage below. Point every cmake FetchContent escape
+# hatch at the local copies so the wheel build never clones from GitHub
+# mid-build (network-determinism fix; the FetchContent submodule clone
+# of NVIDIA/cutlass flakes under rate limits).
+COPY --from=vllm-ext-sources /opt/ext /opt/ext
+ENV FMHA_SM100_SRC_DIR=/opt/ext/fmha_sm100 \
+    FLASH_MLA_SRC_DIR=/opt/ext/flashmla \
+    FLASH_KDA_SRC_DIR=/opt/ext/flashkda \
+    QUTLASS_SRC_DIR=/opt/ext/qutlass \
+    TML_FA4_SRC_DIR=/opt/ext/tml-fa4 \
+    TRITON_KERNELS_SRC_DIR=/opt/ext/triton-kernels/triton_kernels \
+    VLLM_FLASH_ATTN_SRC_DIR=/opt/ext/flash-attention \
+    DEEPSELECT_SRC_DIR=/opt/ext/deepselect
+
+
 WORKDIR ${VLLM_BASE_DIR}
 
 ARG VLLM_REPO=https://github.com/vllm-project/vllm
@@ -443,6 +578,7 @@ ENV VLLM_REPO=${VLLM_REPO}
 ARG VLLM_REF
 
 RUN --mount=type=cache,id=repo-cache,target=/repo-cache \
+    --mount=type=secret,id=github_token,required=false \
     git-cache-sync vllm "${VLLM_REPO}" "${VLLM_REF}" ${VLLM_BASE_DIR}/vllm
 
 WORKDIR ${VLLM_BASE_DIR}/vllm
@@ -454,11 +590,39 @@ RUN if [ -n "$VLLM_PRS" ]; then \
         done; \
     fi
 
-# COPY patches/vllm_enable_fa4_sm110a.patch ./
-# RUN git-apply-once vllm_enable_fa4_sm110a.patch
+# TODO(upstream): drop this cherry-pick once vllm PR #52532 merges into the
+# pin ("Canonicalize Marlin MoE token order", fixes #52525 — Marlin MoE
+# output depends on the legal-but-random within-expert token ordering
+# produced by moe_align_block_size atomics; our root cause for greedy
+# nondeterminism on Thor). Sentinel-guarded: auto-skips when the function
+# already exists upstream; hard-fails if the file drifted and the patch
+# no longer applies. Tests hunk of the PR is intentionally dropped.
+COPY patches/vllm_52532_marlin_canonical_order.patch ./
+RUN if grep -q "_canonicalize_marlin_moe_token_order" \
+        vllm/model_executor/layers/fused_moe/experts/marlin_moe.py; then \
+        echo ">>> vllm#52532 already upstream — skipping cherry-pick"; \
+    elif git apply --check vllm_52532_marlin_canonical_order.patch; then \
+        git apply vllm_52532_marlin_canonical_order.patch && \
+        echo ">>> cherry-picked vllm#52532 (Marlin MoE canonical token order)"; \
+    else \
+        echo ">>> vllm#52532: sentinel absent AND patch does not apply — rebase the patch file" >&2; \
+        exit 1; \
+    fi
 
-COPY patches/qutlass_sm110a.patch ./
-RUN git-apply-once qutlass_sm110a.patch
+COPY patches/qutlass_sm110a.patch patches/qutlass_sm110a_qwen38next.patch ./
+RUN if git apply --check --reverse qutlass_sm110a.patch 2>/dev/null || \
+       git apply --check --reverse qutlass_sm110a_qwen38next.patch 2>/dev/null; then \
+        echo ">>> qutlass patch already applied"; \
+    elif git apply qutlass_sm110a.patch 2>/dev/null; then \
+        echo ">>> applied qutlass_sm110a.patch"; \
+    elif git apply qutlass_sm110a_qwen38next.patch 2>/dev/null; then \
+        echo ">>> applied qutlass_sm110a_qwen38next.patch"; \
+    else \
+        echo ">>> qutlass patches do not apply on this base — skipping."; \
+        echo ">>> Main-branch qutlass.cmake arch-gates ({12.0f,10.0f} for CUDA>=13)"; \
+        echo ">>> exclude 11.0a, so the _qutlass_C extension is skipped anyway"; \
+        echo ">>> (MXFP4 only; W4A16 models do not use qutlass)."; \
+    fi
 
 ARG VLLM_EXTERNAL_FLASH_ATTN_REPO=""
 ARG VLLM_EXTERNAL_FLASH_ATTN_REF=""
@@ -483,7 +647,7 @@ RUN set -e; \
     true
 
 RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
-    python3 use_existing_torch.py && \
+    python3 tools/use_existing_torch.py && \
     sed -i "/flashinfer/d" requirements/cuda.txt && \
     ([ -f requirements/test.txt ] && sed -i '/^triton\b/d' requirements/test.txt || true) && \
     uv pip install -r requirements/build/cuda.txt
@@ -492,6 +656,17 @@ RUN --mount=type=cache,id=global-ccache,target=/root/.ccache \
     --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
     uv build --no-build-isolation --wheel . --out-dir=/workspace/wheels -v && \
     git rev-parse HEAD > /workspace/wheels/.commit
+
+# The qwen38next branch pulls in instanttensor (async-IO tensor loading);
+# no aarch64 wheel on PyPI, so build it here (builder has make/gcc) and ship
+# it alongside the vllm wheels. uv has neither `pip wheel` nor `pip download`
+# (removed in 0.6), so fetch the sdist from PyPI and build with `uv build`.
+RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
+    SDIST_URL="$(curl -s https://pypi.org/pypi/instanttensor/json | python3 -c "import json,sys; print([u['url'] for u in json.load(sys.stdin)['urls'] if u['packagetype']=='sdist'][0])")" && \
+    curl -LsSf "$SDIST_URL" -o /tmp/instanttensor.tar.gz && \
+    tar xf /tmp/instanttensor.tar.gz -C /tmp && \
+    uv build --wheel /tmp/instanttensor-* --out-dir /workspace/wheels && \
+    rm -rf /tmp/instanttensor.tar.gz /tmp/instanttensor-*
 
 FROM scratch AS vllm-export
 COPY --from=vllm-builder /workspace/wheels /
@@ -515,7 +690,7 @@ RUN --mount=type=bind,from=pytorch-export,target=/w/pt \
         /w/tr/triton-*.whl \
         /w/cu/nvidia_cutlass-*.whl /w/cu/pycute-*.whl /w/cu/cutlass_library-*.whl \
         /w/fi/flashinfer*.whl \
-        /w/vl/vllm-*.whl && \
+        /w/vl/vllm-*.whl /w/vl/instanttensor-*.whl && \
     uv pip install "apache-tvm-ffi<0.2" filelock pynvml requests tqdm \
         setuptools wheel setuptools-scm && \
     python3 -c "import torch, vllm; print(f'torch {torch.__version__} vllm {vllm.__version__}')"
@@ -527,6 +702,7 @@ ENV VLLM_OMNI_REPO=${VLLM_OMNI_REPO}
 ARG VLLM_OMNI_REF
 
 RUN --mount=type=cache,id=repo-cache,target=/repo-cache \
+    --mount=type=secret,id=github_token,required=false \
     rm -rf /repo-cache/vllm-omni && \
     git-cache-sync vllm-omni "${VLLM_OMNI_REPO}" "${VLLM_OMNI_REF}" /workspace/vllm_omni/src
 
@@ -543,11 +719,16 @@ RUN if [ -n "$VLLM_OMNI_PRS" ]; then \
 # Thor = CUDA, no rebuild isolation (deps already installed above).
 # setuptools_scm refuses branch names like "main"; synthesize a PEP-440 dev
 # version from VLLM_OMNI_REF so the wheel version reflects what was actually
-# requested (REF=v0.24.0 -> 0.24.0.dev0+g<sha>; REF=main -> main.dev0+g<sha>).
+# requested (REF=v0.24.0 -> 0.24.0.dev0+g<sha>). Bare SHAs and branch names
+# are not valid PEP-440 release segments, so fall back to 0.0.0 — the actual
+# commit stays visible in the +g<sha> local part of the version.
 ENV VLLM_OMNI_TARGET_DEVICE=cuda
 
 RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
-    REF_NO_V="${VLLM_OMNI_REF#v}" && \
+    case "${VLLM_OMNI_REF#v}" in \
+        *[!0-9.]*|"") REF_NO_V="0.0.0" ;; \
+        *) REF_NO_V="${VLLM_OMNI_REF#v}" ;; \
+    esac && \
     export SETUPTOOLS_SCM_PRETEND_VERSION="${REF_NO_V}.dev0+g$(git rev-parse --short HEAD)" && \
     echo ">>> building vllm-omni wheel: ${SETUPTOOLS_SCM_PRETEND_VERSION}" && \
     uv build --wheel . --out-dir=/workspace/wheels && \
@@ -635,7 +816,7 @@ RUN --mount=type=bind,from=pytorch-export,target=/w/pt \
     set -e; \
     OVERRIDE=""; \
     if [ "$PRE_TRANSFORMERS" = "1" ]; then \
-        echo "transformers>=5.0.0" > /tmp/tf-override.txt; \
+        echo "transformers>=5.16.1,<5.21.0" > /tmp/tf-override.txt; \
         OVERRIDE="--override /tmp/tf-override.txt"; \
     fi; \
     uv pip install $OVERRIDE \
@@ -643,20 +824,51 @@ RUN --mount=type=bind,from=pytorch-export,target=/w/pt \
         /w/tr/triton-*.whl \
         /w/cu/nvidia_cutlass-*.whl /w/cu/pycute-*.whl /w/cu/cutlass_library-*.whl \
         /w/fi/flashinfer*.whl \
-        /w/vl/vllm-*.whl \
+        /w/vl/vllm-*.whl /w/vl/instanttensor-*.whl \
         /w/qk/vllm_quant_kernels*.whl && \
     python3 -c "import torch; print(f'PyTorch {torch.__version__} CUDA {torch.version.cuda}')" && \
     python3 -c "import triton; print(f'Triton {triton.__version__}')" && \
     python3 -c "import flashinfer; print(f'FlashInfer {flashinfer.__version__}')"
 
+# flashinfer 0.7.0's python wheel no longer ships the JIT-built ops; without a
+# jit-cache provider vLLM compiles them at startup, which needs nvcc — absent
+# from this runtime image. Install the prebuilt sm110a provider (~120 MiB
+# download) so sampling/MoE/etc. are AOT. Version must match REFS[flashinfer].
+RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
+    uv pip install --no-deps --index-url https://flashinfer.ai/whl/cu130 \
+        "flashinfer-jit-cache==0.7.4+cu130" && \
+    uv pip install --no-deps --index-url https://flashinfer.ai/whl/cu130 \
+        "flashinfer-jit-cache-sm110a==0.7.4+cu130" && \
+    python3 -c "from flashinfer.jit.env import has_flashinfer_jit_cache, FLASHINFER_AOT_PROVIDERS; \
+        print('jit-cache:', has_flashinfer_jit_cache(), [p.provider_id for p in FLASHINFER_AOT_PROVIDERS])"
+
+# vllm-omni (pinned rev) imports RoutedExpertsLists, which upstream removed
+# from v1 outputs after our vllm pin base. Type-only shim; drop the step once
+# vllm-omni rebases past the refactor.
+COPY patches/patch_omni_compat.py /opt/patches/omni-compat/
+RUN python3 /opt/patches/omni-compat/patch_omni_compat.py
+
+COPY patches/patch_ple_inc.py /opt/patches/ple-inc/
+RUN python3 /opt/patches/ple-inc/patch_ple_inc.py
+
 # vLLM-Omni (omni-modality / diffusion / TTS serving)
+# DISABLED (INSTALL_OMNI=0): the omni wheel pins transformers<5.15 and its
+# install step downgrades the 5.20.x that qwen4_exp needs — uv --override did
+# not hold. Re-enable by flipping the ARG default once omni accepts
+# transformers>=5.16.1.
+ARG INSTALL_OMNI=0
 RUN --mount=type=bind,from=vllm-omni-export,target=/w/omni \
     --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
-    uv pip install \
+    if [ "$INSTALL_OMNI" != "1" ]; then \
+        echo ">>> vllm-omni install disabled (INSTALL_OMNI=$INSTALL_OMNI)"; \
+        exit 0; \
+    fi; \
+    echo "transformers>=5.16.1,<5.21.0" > /tmp/tf-override-omni.txt && \
+    uv pip install --override /tmp/tf-override-omni.txt \
         /w/omni/vllm_omni-*.whl \
-        diffusers==0.38.0 \
+        diffusers==0.40.0 \
         accelerate==1.12.0 \
-        cache-dit==1.3.0 \
+        cache-dit==1.5.0 \
         "onnxruntime>=1.23.2" \
         aenum==3.1.16 \
         "pyzmq>=25.0.0" \
@@ -694,6 +906,81 @@ RUN python3 /opt/patches/kv-unify-pad/patch_kv_unify_pad.py
 COPY patches/patch_prefix_align.py /opt/patches/prefix-align/
 RUN python3 /opt/patches/prefix-align/patch_prefix_align.py
 
+# PLE mmap patch for Qwen3.8-Flash-Next (qwen4_exp): serve the 51B n-gram table
+# from NVMe via mmap. No-op unless VLLM_PLE_MMAP=1; skipped when the model is
+# absent (main-line builds). Idempotent (sentinel-guarded).
+# TODO(upstream): drop once vllm PR #54129 (VLLM_PLE_MMAP, disk-backed PLE)
+# merges — upstream main only has VLLM_PLE_CPU_OFFLOAD (pinned-RAM UVA),
+# which cannot fit the table in 122GB unified memory alongside weights.
+COPY patches/vllm_ple_mmap.py patches/patch_ple_mmap.py /opt/patches/ple-mmap/
+RUN python3 /opt/patches/ple-mmap/patch_ple_mmap.py
+
+# QSA indexer topk: cooperative cluster topk misconfigures CS=16 clusters on
+# sm_110a; force persistent_topk (the sm_120 path). Idempotent (sentinel-guarded).
+COPY patches/patch_qsa_topk_sm110.py /opt/patches/qsa-topk/
+RUN python3 /opt/patches/qsa-topk/patch_qsa_topk_sm110.py
+
+# vllm-quant-kernels QuantizedLogitsProcessor: newer vLLM passes skip_gather
+# positionally to _get_logits; forward it or the OOT override TypeError-crashes
+# the MTP draft at profile_run. Idempotent (sentinel-guarded).
+COPY patches/patch_quant_logits_sig.py /opt/patches/quant-logits-sig/
+RUN python3 /opt/patches/quant-logits-sig/patch_quant_logits_sig.py
+
+# QSA indexer exact top-k: persistent_topk is non-deterministic and drops
+# candidates (vllm#51782) — the flip we saw between identical greedy bench
+# runs. Opt-in at runtime via VLLM_QSA_EXACT_TOPK=1. Idempotent.
+COPY patches/patch_qsa_exact_topk.py /opt/patches/qsa-exact-topk/
+RUN python3 /opt/patches/qsa-exact-topk/patch_qsa_exact_topk.py
+
+# Deterministic persistent_topk for the QSA indexer (VLLM_QSA_DET_TOPK=1):
+# kernel-side fix for vllm#51782 (non-deterministic top-k that drops
+# candidates) — @jschmied's deterministic kernel, upstream as vllm#55122,
+# vendored at commit 20f64c4c. The runner is a runtime image without nvcc,
+# so the extension is compiled in the det-kernel-builder stage and copied
+# in as _C_det.so — no vLLM rebuild. Same determinism as
+# VLLM_QSA_EXACT_TOPK=1 but at kernel speed (no prefill penalty) while
+# there are >= k candidate columns and k in {512, 1024, 2048}; otherwise
+# (short prompts, cudagraph profile dummies) the dispatcher falls back to
+# the exact torch.topk path — deterministic, same -1 padding contract.
+# Requires patch_qsa_exact_topk.py to be applied (fallback dependency).
+# Sources carry no license at the pin; attribution: @jschmied.
+# Inert unless VLLM_QSA_DET_TOPK=1; VLLM_QSA_EXACT_TOPK=1 still wins.
+# Det patch anchors on the `topk_op = (...)` assignment, exact-topk on the
+# call site below it — the two compose either way.
+COPY --from=det-kernel-builder /out/_C_det.so /opt/llm/kernel-det/_C_det.so
+COPY patches/patch_qsa_det_topk.py /opt/patches/qsa-det-topk/
+RUN python3 /opt/patches/qsa-det-topk/patch_qsa_det_topk.py \
+    && python3 -c "import ast,sysconfig,pathlib; p=pathlib.Path(sysconfig.get_paths()['purelib'])/'vllm/models/qwen4_exp/nvidia/ops/qsa_indexer.py'; ast.parse(p.read_text()); print('qsadet wired OK')"
+
+# sm_110 FA2 gate guard: the source-level FA4-enable patch was dropped from
+# the vllm-builder stage (2026-09-15) — upstream gate is major == 10 and FA4
+# needs the Dao-AILab flash-attn package that is not installed. This runtime
+# patch stays as a tolerant no-op guard for wheels built while the source
+# patch was still applied (they contain 'in [10, 11]').
+COPY patches/patch_fa2_gate.py /opt/patches/fa2-gate/
+RUN python3 /opt/patches/fa2-gate/patch_fa2_gate.py \
+    && python3 -c "import ast,sysconfig,pathlib; p=pathlib.Path(sysconfig.get_paths()['purelib'])/'vllm/v1/attention/backends/fa_utils.py'; ast.parse(p.read_text()); assert 'in [10, 11]' not in p.read_text(); print('fa2 gate OK')"
+
+# Prefix caching block_size fix (ported from blazux/qwen3.8-Flash-DGX):
+# cache_config.block_size gets overwritten with the MIN group block size
+# (QSA ring 8/16) while the mamba state lives in 1600-token blocks; both the
+# state-slot seed and the prefill split used the former as the latter, so
+# prefix hits restored an all-zero Mamba state. Idempotent.
+COPY patches/patch_mamba_block_size.py /opt/patches/mamba-block-size/
+RUN python3 /opt/patches/mamba-block-size/patch_mamba_block_size.py
+
+# qwen4_exp MTP draft-group annotation: upstream #55390 (merged 2026-09-22)
+# annotates the draft group positionally for method="mtp", covering qwen4_exp.
+# Our local patcher (patches/patch_qwen4_exp_draft_group.py, kept for older
+# pins) self-detects this and no-ops, so the step is dropped entirely.
+
+# flashinfer autotune compat: vLLM main imports set_autotune_process_group,
+# missing in pinned flashinfer 0.6.15 (added upstream later; present in
+# 0.6.18). Only used to average tactic timings across ranks, exact default
+# behavior on TP=1. Guards import and both calls. Idempotent.
+COPY patches/patch_flashinfer_autotune_compat.py /opt/patches/fi-autotune-compat/
+RUN python3 /opt/patches/fi-autotune-compat/patch_flashinfer_autotune_compat.py
+
 ARG TORCH_CUDA_ARCH_LIST="11.0a"
 ARG FLASHINFER_CUDA_ARCH_LIST="11.0a"
 ENV TORCH_CUDA_ARCH_LIST=${TORCH_CUDA_ARCH_LIST} \
@@ -705,4 +992,11 @@ ENV TORCH_CUDA_ARCH_LIST=${TORCH_CUDA_ARCH_LIST} \
     USE_LIBUV=0
 
 COPY build-metadata.yaml /workspace/build-metadata.yaml
+
+# eugr-style mod support: recipes mount mods/<name> at /opt/mods/<name> and
+# pass the list via VLLM_APPLY_MODS; the entrypoint runs each mod's run.sh
+# container-init phase, then execs vllm (CMD carries the full command, e.g.
+# `serve <model>`). Without mods this is a plain vllm invocation.
+COPY docker-entrypoint.sh /opt/docker-entrypoint.sh
+RUN chmod +x /opt/docker-entrypoint.sh
 

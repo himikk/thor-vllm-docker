@@ -11,13 +11,17 @@ IMAGE_TAG="vllm-thor"
 IMAGE_TAG_SET=false
 
 declare -A REFS=(
-    [pytorch]="v2.12.1"
-    [torchvision]="v0.27.1"
-    [torchaudio]="v2.11.0"
-    [triton]="v3.7.1"
-    [vllm]="v0.24.0"
-    [vllm_omni]="v0.24.0"
-    [flashinfer]="v0.6.14"
+    [pytorch]="v2.14.0"
+    [torchvision]="v0.29.2"
+    [torchaudio]="v2.11.1"
+    [triton]="v3.8.0"
+    # vLLM main@d07b7db97 (2026-11-16). Patch anchors verified on bump.
+    [vllm]="d07b7db9785564549d163937b5d5d9c04c76d626"
+    [vllm_omni]="651b03225b69fe825525e1cfa00300fe856fcea0"
+    # flashinfer v0.7.4: matches the flashinfer pin in vLLM requirements
+    # (the sed in Dockerfile strips it; we build from source). Native SM110
+    # support (sm_110a cubins, [10,11] MoE JIT whitelist).
+    [flashinfer]="v0.7.4"
     [quant_kernels]="main"
 )
 declare -A REF_SET=()
@@ -77,9 +81,9 @@ UPLOAD_ONLY=false
 UPLOAD_REBUILT=false
 PRE_TRANSFORMERS=true
 FULL_LOG=false
-BUILD_JOBS="12"
+BUILD_JOBS="8"
 GPU_ARCH_LIST="11.0a"
-CUTLASS_VERSION="main"
+CUTLASS_VERSION="v4.6.1"
 PYTHON_VERSION="3.12"
 NETWORK_ARG=""
 CLEANUP_MODE=false
@@ -263,7 +267,7 @@ extra_contexts_for() {
     for comp in "${ALL_COMPONENTS[@]}"; do
         [ "$comp" = "$exclude_self" ] && continue
         if component_has_wheels "$comp"; then
-            contexts+=(--build-context "${comp}-export=$(component_dir "$comp")")
+            contexts+=(--build-context "${TARGETS[$comp]}=$(component_dir "$comp")")
             # cutlass-source is consumed by flashinfer/vllm; only reuse it when
             # explicitly produced (we don't have raw source on disk normally),
             # so skip — cutlass-builder is fast anyway.
@@ -673,6 +677,12 @@ COMMON_BUILD_FLAGS+=(--build-arg "BUILD_JOBS=$BUILD_JOBS"
                      --build-arg "CUTLASS_VERSION=$CUTLASS_VERSION"
                      --build-arg "PYTHON_VERSION=$PYTHON_VERSION")
 [ -n "$NETWORK_ARG" ] && COMMON_BUILD_FLAGS+=(--network "$NETWORK_ARG")
+# Authenticate GitHub clones (pytorch's ~40 submodules trip the unauthenticated
+# rate limit: 403 surfaces as "could not read Username"). Optional — the
+# Dockerfile mounts the secret with required=false.
+if [ -n "${GITHUB_TOKEN:-}" ]; then
+    COMMON_BUILD_FLAGS+=(--secret "id=github_token,env=GITHUB_TOKEN")
+fi
 
 # ============================================================
 #  Banner
