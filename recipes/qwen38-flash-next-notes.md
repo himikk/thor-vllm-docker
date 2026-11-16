@@ -1,0 +1,294 @@
+# Qwen3.8-Flash-Next — serving notes (Jetson Thor)
+
+Per-model notes for serving Qwen3.8-Flash-Next with the thor-vllm-docker stack.
+Companion to `recipes/qwen38next-w4a16.yaml`.
+Upstream PR watchlist lives in the root `README.md` (Upstream Tracking).
+
+## Model
+
+- AKA **Qwen4Exp** inside vLLM (`Qwen4ExpForConditionalGeneration`), vLLM dir
+  `vllm/models/qwen4_exp/`. Day-0 support: PR #53896 (merged 2026-08-31).
+- Multimodal MoE: 125B main + 51B N-gram (PLE) embeddings + 4B MTP ≈ 180B total,
+  6B active/token. Hybrid attention: 3 of 4 layers Gated DeltaNet, 4th is global
+  attention with Qwen Sparse Attention (QSA). Native 262K context, 1M via YaRN.
+- First released 2026-08-26 as an early preview of the Qwen4 architecture.
+
+## Our checkpoint
+
+`Intel/Qwen3.8-Flash-Next-W4A16-AutoRound` (INC-quantized, PLE table plain BF16).
+
+### QSA indexer knobs (edited in the HF snapshot)
+
+Two QSA-indexer settings in `text_config` of the snapshot `config.json` were
+edited in place (2026-08-31, verified intact 2026-10-08):
+
+```json
+"indexer_budget": 4096,
+"indexer_compress_ratio": 2
+```
+
+- **`indexer_budget`** — how many KV blocks the QSA indexer scans per step.
+  Doubling 2048 → 4096 improves retrieval in multi-step agent chains:
+  tool-eval 89 → 91 (multi-step chains 62% → 88%, context/state +5%), decode
+  penalty 0%, cold prefill −20% (the indexer traverses 2× more KV blocks),
+  median turn latency +100 ms. Validated on DGX Spark (forum thread 381228).
+- **`indexer_compress_ratio`** — indexer KV compression factor. 4 → 2 doubles
+  the indexing resolution; same quality/throughput profile as above (the
+  "SHARP" recipe: RadixArk-NVFP4-Hybrid-Sharp ships this from the factory).
+
+Caveat: budget > 2048 interacts with issue #54521 (greedy nondeterminism near
+the indexer budget, sm121/GB10) — exactly what our det-kernel stack
+(`patches/kernel-det/`, `patch_qsa_det_topk.py`) addresses. Deterministic
+top-k must stay on when running budget 4096.
+
+### Fragility of the snapshot edit
+
+The edit lives **in the blob behind the `config.json` symlink**
+(`../../blobs/…`), not in any file this repo controls:
+
+- The **hub copy is still stock** (2048 / 4; repo lastModified 2026-08-31 —
+  Intel has not adopted the change). Any successful re-download or hub
+  re-verification of this file silently reverts the blob to 2048/4.
+- Verified 2026-10-08: a failed hub connection ("Is the computer able to
+  access the url?") left the edit intact — a *successful* re-download would
+  not have.
+- Re-apply after any HF cache refresh:
+  `sed -i 's/"indexer_budget": 2048/"indexer_budget": 4096/;
+  s/"indexer_compress_ratio": 4/"indexer_compress_ratio": 2/' <snapshot>/config.json`
+  (values live under `text_config`). Safer long term: copy the snapshot out
+  of the HF cache and serve from the copy.
+
+The RadixArk NVFP4 snapshot is still stock (2048 / 4).
+
+## Why the PLE table is special
+
+The 51B / ~96 GiB n-gram table does not fit next to the weights in the 122 GB
+UMA pool. A token touches only ~16 rows (~2.5 KB), so the table can live on
+disk and be served through the page cache. Two paths:
+
+1. **Native `disk_offload` (#59958, default in our recipes):**
+   `--engram-config '{"disk_offload": true}'` keeps the table in the checkpoint
+   files and stages one step's rows into fixed device buffers; CUDA graphs
+   replay it. BF16/FP8/NVFP4 tables supported. No extra env, no custom op.
+2. **Local mmap fallback (`PLE_MODE=mmap` / `VLLM_PLE_MMAP=1`):**
+   `patch_ple_mmap.py` + `vllm_ple_mmap.py` drop shard tensors on load, mmap the
+   checkpoint shards, and gather on CPU threads inside `vllm::ple_mmap_lookup`
+   (breakable-cudagraph-aware); `VLLM_PLE_MMAP_PREWARM=1` fills the page cache.
+
+Do not enable both. The native engram `cpu_offload` allocates the WHOLE table
+as one pinned buffer (96 GiB pinned — does not fit); `patch_ple_inc.py` lets the
+INC quant config of our checkpoint reach the unquantized PLE method.
+
+## Upstream replacements to watch (see README table)
+
+Status as of 2026-11-16 (our pin `d07b7db97`):
+
+- **QSA KV dtype: FP8 e4m3 main KV cache on the QSA path landed via #55557
+  (merged 2026-09-16, already in our pin).** Older "QSA requires BF16 KV"
+  statements on the forum predate it. #60491 (fp8_e5m2 for SM80/86) was closed
+  unmerged. Avoid NVFP4 KV until #61225 (silent corruption under token-major
+  BLNHC layout) is fixed; TP=1 wedge with MTP4+NVFP4-KV tracked in #58422.
+- **#59958 `disk_offload` — merged 2026-10-30.** Serves PLE rows from the
+  checkpoint files (`--engram-config '{"disk_offload": true}'`), BF16/FP8/NVFP4,
+  page-cache backed; -27 GiB weights on Spark, decode within -3.5%, TTFT +11%.
+  Replaces the #58815 `host_file_gather` direction. Our W4A16 and NVFP4-trial
+  recipes now default to it; `VLLM_PLE_MMAP=1` remains the fallback until we
+  A/B it on Thor.
+- #59645/#62936 — top-k exact on candidate overflow (cooperative + persistent),
+  **merged 10-20/10-26, in our pin**. Issue #51782 closed 10-26 as completed;
+  `VLLM_QSA_EXACT_TOPK=1` is no longer needed for correctness, only the
+  deterministic kernel remains relevant for greedy determinism (#54521).
+- #56084 / #56102 — exclude SM110 (Thor) from the cooperative_topk cluster
+  kernel. #56102 is the 1-line upstream form of our `patch_qsa_topk_sm110.py`
+  (cooperative requests a 16-block cluster, Thor max is 8); **merged 11-03**.
+  Our patch now self-skips when the upstream 110 exclusion is present.
+- #60489/#60490 — QSA indexer prefill workspace OOM + fix; **#60490 merged
+  10-27, in our pin**.
+- #62275 — disable CUTLASS FP4 MoE backend on sm_110 (NVFP4 MoE auto-selects
+  `VLLM_CUTLASS` and faults in profile_run instead of Marlin). Open; our W4A16
+  path already uses Marlin.
+- #64163 — integrated/UMA GPU MoE naive-path threshold; 8–52% decode regression
+  on GB10 from repeated expert reads over unified memory. Uses
+  `current_platform.is_integrated_gpu`, so Thor qualifies too. Open/blocked.
+- #54076 — Mamba cache group block size for align-mode chunk splitting; upstream
+  form of `patch_mamba_block_size.py` (our scheduler-split part). Open 10-23.
+- #62383 / #62409 — Qwen4Exp single prefill crossing the 262,144 native boundary
+  crashes; #62409 floors the M-RoPE cache on the served window. **Our qwen3.8
+  recipe uses ctx=262144**, so this is a live serving risk until merged.
+- #56088 — qwen4_exp currently cannot serve DeepSpec DFlash/DSpark drafters
+  (five blockers); relevant if we move DFlash from qwen3.6 to qwen3.8.
+- #54912 — widen the QSA raw-key ring instead of asserting divisibility (long
+  context / QSA depths ≥5).
+- **Vendored FLA gap:** vLLM 7495 still has `for num_warps in [2, 4]` in
+  `third_party/flash_linear_attention/ops/chunk_delta_h.py` (fla#953 Blackwell
+  `tl.dot` race; fla main pins a constant). Pinning to `[2]` is recommended
+  before qwen3.8 GDN serving. The other GB10 FLA fix (`DEFAULT = 102400` →
+  101376) is **not needed on Thor**: Thor reports 228 KiB shared memory per SM
+  (GB10 has 99 KiB).
+- **2026-11-06 pin (`9dbb5e37d`) includes:** **#62275** — CUTLASS FP4
+  MoE disabled on sm_110 (NVFP4 MoE falls back to Marlin; the old 7495 image
+  does not have it). **#65930** — FlashInfer upgraded to
+  **0.7.3** (needs a flashinfer source + jit-cache `0.7.3+cu130` bump; sm110a
+  provider exists). Also in pin: #65692 (PLE shard copy via copy_weight_),
+  #65413 (extensible KV sized from UMA-corrected free memory), #65619 (shared
+  QSA top-k buffer), #64182 (AWQ/GPTQ Marlin cache restarts), #64059 (DFlash
+  FULL-graph acceptance), #60989 (AR speculator CUDA graph for the draft),
+  #64916/#65488 (DFlash2 edge scoring / input padding). Open: #65642 (Qwen4Exp
+  hybrid cache spec plumbing — watch our KV/mamba patches), #65836 (MTP local
+  argmax), #65859 (PP for qwen3.8), #60909 (pin long-lived host buffers),
+  #58094 (rope hf_overrides → MTP draft).
+- **2026-11-16 pin (`d07b7db97`) includes:** **torchvision 0.29.2,
+  torchaudio 2.11.1, FlashInfer 0.7.4** (torch stays 2.14.0; transformers is
+  held at 5.20.2 by our override although HEAD allows <5.24). Merged: #67042
+  (FlashInfer 0.7.4), #64765 (b12x), #65077 (Humming FP8 on SM110), #63432
+  (nested-config/YaRN drafts stay within max_position), #58094 (rope
+  hf_overrides → MTP), #66784 (merged-linear padding Qwen4Exp), #62800 (KV
+  pages for hybrid models with draft layers), #67485 (startup OOM warmup),
+  #67296 (KV headroom fragmentation), #64753 (CSF NVFP4 scales on GPU with
+  B12X), #61815 (online per-channel FP8 lm_head), and Qwen4Exp/GDN perf
+  #67728/#67725/#67733. #46932 closed 11-10: fixed by #56492 + #65413, both
+  in our pin. #65859 now covers combined SP+PP; #65054 still open.
+  `patch_prefix_align.py` now self-skips: upstream uses
+  `is_mamba_group`/`is_mamba_align_group` instead of the old mode string.
+- **Thor/GB10 loading:** `CoherentGPUMemoryMode` on our Thor is `""` (= driver/CDMM
+  default). Forum 389131 shows CDMM can stall weight loading at ~22 MB/s;
+  `NVreg_CoherentGPUMemoryMode=numa` + reboot fixed it on GB10. Worth testing
+  on Thor before blaming the checkpoint for slow loads.
+- **Chat template:** Qwen commit `df589464` adds a response template and
+  generation tags; `chat_template.jinja` itself is unchanged. Our custom
+  qwen3.6 template is unaffected.
+- **Image state:** `vllm-thor:latest` is still the 2026-10-31 build on
+  `7495e9e5a` (FlashInfer 0.7.2.post1); rebuild the new pin with
+  `./build.sh -j 8 --rebuild-flashinfer --rebuild-vllm` (and add
+  `--rebuild-pytorch` if jumping to current HEAD's torchvision/torchaudio
+  patch versions).
+- **2026-11-03 delta (in pin `ddbe9beb7`):** **#56102 merged 11-03** — SM110 is now excluded from
+  cooperative top-k upstream; `patch_qsa_topk_sm110.py` self-skips when it sees
+  `is_device_capability_family(110)` (add the check before the next bump).
+  **#65050 merged 11-03** — opt-in CuteDSL GDN prefill on SM110 (`--gdn-prefill-backend
+  cutedsl`); #65054 (FlashInfer GDN prefill on SM110) still open. **#64312 merged
+  11-03** — CSF-compressed NVFP4 block scales for ModelOpt. #61671 (QuTLASS gate
+  SM10x) closed unmerged. New Intel auto-round MXFP4/MXFP8 checkpoints (quality
+  parity, vLLM 0.32.1rc1 + HC patch) and doth4580 MTP heads appeared 11-02.
+- **2026-11-01 delta:** #60618 merged 10-31 — one-launch
+  fused QSA scoring+top-k prefill kernel, up to 127 call pairs collapsed, big
+  prefill win; #64820 — Qwen4Exp HC/PLE gate row offsets in int64 (int32 wrap
+  beyond 167k token rows; our 8192 max-num-batched-tokens stays safe); #64509
+  Qwen3.5 fused norm+quant / gate+quant; #62192 batch-invariance pin for
+  FlashInfer W4A16 NVFP4 kernels. Main also leaves open #46932 (negative
+  CUDA-graph memory estimate on UMA inflates the KV budget under MTP — Thor
+  risk), #52244 (GDN prefix-cache hits under MTP), #63432 (draft past
+  max_position with YaRN), #58449 (QSA side-cache fused draft metadata),
+  #60843 (host-pinned KV for GB10/Thor NIXL).
+- #63908 (NVFP4 CSF decode) was closed unmerged on 10-31 and is superseded by
+  #64312 (config-driven `weight_scale_encoding`, also covers `csf_32x2_v1`).
+- vLLM **0.29.0** ships native model support; forum reports it working on
+  GB10. Worth evaluating against our source pin at the next rebuild.
+
+New upstream work in flight: #59209 HiSparse for QSA, #58863 RecoverSSM for Qwen
+GDN + PLE short conv, #61034 GDN eager prefill host-op cuts, #61192
+shared-prefix prefill, #62063 PLE layerwise reload with CPU offload + TP,
+#61952/#61779 GDN in breakable CUDA graphs (mixed batches), #61998 top-k
+full-vocab fallback perf (det-topk territory); merged: #56322 Sequence
+Parallelism, #59853 M-RoPE headroom cut, #56273 packed NVFP4 PLE, #60234 PP for
+PLE+MTP.
+
+## flashinfer on Thor
+
+flashinfer v0.7.2.post1 (our pin) has native SM110 support. GPU-code map
+(verified against meson `cuda.py`, `NVIDIA/open-gpu-kernel-modules` and device
+logs — the naming tripwires explained):
+
+- **Jetson AGX Thor = GB10B GPU** inside the T5000 SoM (SoC tegra264). Its
+  compute capability was **10.1** under CUDA 12.8/12.9 and was **renumbered to
+  11.0 in CUDA 13.0** — same die, new number. Binary flavor on CUDA 13:
+  `sm_110a` (older toolchains emit `sm_101a`). Marketing "GB10" belongs to the
+  Spark SoC, not to this die.
+- **DGX Spark = GB20B GPU** (SoC marketed "GB10 Grace Blackwell Superchip"),
+  compute capability **12.1**, flavor `sm_121`.
+- Consequence: vLLM PR #56084 ("Exclude SM110 (Jetson Thor)") and flashinfer
+  `sm_110a` cubins target exactly our die; anything gated on sm_121 (Spark
+  recipes) does not apply.
+
+Thor-native items in flashinfer 0.7.2.post1: `sm_110a` cubins in artifacts,
+`[10, 11]` in the cutlass MoE JIT, `sm110_gqa_decode` experimental API, ptxas
+SM110a fix. Still needed from us:
+
+- `flashinfer_sm110_dispatch.patch` — decode/MLA-style auto-dispatch sends
+  major 11 to xqa; xqa is triple-dead on Thor in vanilla (runtime allowlist
+  `[9,10,12]` raises, JIT whitelist `[9,10,12]` has no sm_110 flags, no cubins).
+  The patch routes 11 to trtllm-gen, the only path upstream ships binaries for.
+- `patch_flashinfer_jit.py` — wires the pip CUDA toolkit into /usr/local/cuda
+  and disables the CCCL toolkit check (runner image has no dev files); also
+  widens any remaining `[10, 12]` JIT sites (trtllm-gen routing).
+
+## Forum findings worth keeping (forums.developer.nvidia.com, DGX Spark / GB10)
+
+Numbers are GB10 (sm_121, 128 GB UMA) — same memory class as Thor.
+
+- PLE strategies: NVMe mmap costs ~2.5 KB/token touch, <3% overhead, but
+  collapses under concurrency (c=1: 13.8 t/s → c=2: 3.0 t/s, disk-bound).
+  HashK R=4 compresses the table 51→12.8 GB resident → gather 2.3 ms/op vs
+  14–17 ms/op on NVMe random reads. PQ experiments: 0.949 fidelity @ 40 B/row.
+- torch.compile: Inductor autotune makes a second copy of the PLE table during
+  compile (~24 GB/box at TP2) and decode drops to 8–15 t/s with compile on.
+  Serve with `-cc.mode none -cc.cudagraph_mode full_decode_only
+  --no-enable-flashinfer-autotune`; a 4096 prefill chunk is worth ~2/3 of the
+  TP2 speed jump (upstream PR #55272 removes compile-autotune for this model).
+- MTP depth: NVIDIA checkpoint (FP8-quantized MTP head) — k=1 beats k=3 on
+  every axis; RadixArk checkpoint at k=3 wins under concurrency (c4: 92.4 vs
+  82.7 aggregate). Reduced-vocab draft head (FR-Spec idea, dv=147456):
+  acceptance 0.725 / 2.50 tok-step vs 0.576 stock.
+- n-gram (non-MTP) speculation on coding traffic: 97.4 t/s, 94.7% acceptance
+  when output repeats context; 5.8% on free prose.
+- Concurrency knee at 16; beyond it you trade per-stream latency for ~+20%
+  aggregate. TP4 needs `--enable-expert-parallel` (NVFP4 FLASHINFER_CUTLASS
+  cannot pad MoE intermediate 640 → 160×4); EP on top of TP2 was a wash (−4%).
+- Prefill rate RISES with context: 1206 t/s @ 4k → 2591 t/s @ 131k (GLM/DS
+  stay flat). Quality degrades only ~10% between 0 and 500k context.
+- Prefix caching works on current vLLM (30k prompt re-serves in 0.5 s vs 18.4 s
+  cold); watch for cache contamination near ~95% pool fill (thread report).
+
+Key threads: 381228 (main, 9+ pages), 382476 (1/2/4 Sparks NVFP4, 64 t/s peak),
+382073 (1023.9 t/s prefill, llama.cpp "optimize path topology" write-up),
+382697 (Qwen vs GLM-5.3 vs DeepSeek-V4 on 2× Spark), 382522 (roundup),
+382733 (Int4-AutoRound, 70 t/s, 283 posts — most active as of 10-13).
+
+News as of 2026-10-16:
+
+- **Best reproducible recipe** (thread 385463, jeremy.newhouse): six weeks of
+  tuning on one Spark — **67.5 t/s median decode, ~80 on structured work**,
+  ships preflight/launch/diagnose scripts and a memory-budget doc (17.5 GiB
+  free for KV at `--gpu-memory-utilization 0.80`). Template for our
+  `qwen38next/` tooling.
+- **veloGB10 v0.7.0** cluster release (**GB10/sm_121 only — not Thor**):
+  **TP=2 @ 186 t/s, single 137 t/s** on code.
+- **NVIDIA published an official single-Spark checkpoint** (thread 16-10).
+- **local-inference-lab QAD checkpoint** (quantization-aware distillation,
+  NVFP4): beats the NVIDIA NVFP4 baseline on quality (AA-LCR 79.4 vs 74.1,
+  ToolEval 95); MiaAI runtime + QAD → 80–110 aggregate t/s over 3 streams.
+  Candidate for an A/B against our AutoRound checkpoint.
+- **TensorFold EXL3 3.05 bpw**: prefill 700 → 1777 t/s (2.4×) on one Spark,
+  prompt-lookup drafter +31–44% decode on echo-heavy prompts, byte-identical
+  output (turboderp weights, unofficial fork with 18 patches).
+- **Agentic bug worth knowing**: intermittent premature `finish_reason=stop`
+  in long-horizon tool loops (0.62/session; model emits EOS after heavy
+  reasoning burn, engine metrics clean) — client-side "continue" nudges are
+  the workaround; documented with telemetry in thread 381228/post 318.
+- Monthly arc: ~24 t/s single-stream (late Aug) → 67–137 t/s and 186 t/s TP=2
+  (mid Oct).
+
+## Idea backlog
+
+- **Next rebuild: vLLM pin `f7ba007b5` (2026-10-13) — anchors verified.**
+  Pulls in Sequence Parallelism (#56322), the M-RoPE headroom cut (#59853) and
+  the RecoverSSM groundwork; patch anchors re-verified on bump (two patches
+  re-targeted to `kv_cache_planning.py`, draft-group made self-skipping —
+  upstream's trailing-layer fallback now covers `method="mtp"` natively).
+- Port the HashK runtime (bit-exact R=4 gather) as an alternative to mmap —
+  resident 12.8 GB beats page-cache roulette on a busy host.
+- If MTP is re-enabled: reduced-vocab draft head (+26% acceptance), and check
+  PR #55513 for the NVIDIA FP8 MTP head loading.
+- After #58815 merges: A/B host_file_gather vs our mmap on Thor, then drop
+  `patch_ple_mmap.py` / `vllm_ple_mmap.py` if it wins.
+- A/B the local-inference-lab QAD checkpoint vs our AutoRound one.

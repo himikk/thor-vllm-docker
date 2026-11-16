@@ -1,0 +1,25 @@
+# Recipe: bge-m3 embeddings (converted from the manual docker run)
+# BAAI/bge-m3 on vLLM's pooling runner: /v1/embeddings, /v1/score, /v1/rerank.
+# Deliberately tiny gpu_mem (0.05) so it can coexist with the LLM container on
+# the same Thor; 8k context, large batched-token budget.
+recipe_version: "1"
+name: bge-m3 Embeddings
+description: BAAI/bge-m3 embedding + rerank server, 8k context, low GPU footprint
+
+model: BAAI/bge-m3
+snapshot_rev: 5617a9f61b028005a4858fdac845db406aefb181
+image: vllm-thor:latest
+container: vllm-embed
+served_model_name: bge-m3
+mods: []
+
+runner: pooling
+port: 8090
+bind: 0.0.0.0
+ctx: 8192
+seqs: 64
+gpu_mem: 0.05
+chunked_tokens: 524288
+load_format: auto
+
+prep: []
