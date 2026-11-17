@@ -81,7 +81,7 @@ INC quant config of our checkpoint reach the unquantized PLE method.
 
 ## Upstream replacements to watch (see README table)
 
-Status as of 2026-11-16 (our pin `d07b7db97`):
+Status as of 2026-11-17 (our pin `d07b7db97`; main HEAD `8ca766326`):
 
 - **QSA KV dtype: FP8 e4m3 main KV cache on the QSA path landed via #55557
   (merged 2026-09-16, already in our pin).** Older "QSA requires BF16 KV"
@@ -157,9 +157,30 @@ Status as of 2026-11-16 (our pin `d07b7db97`):
 - **Chat template:** Qwen commit `df589464` adds a response template and
   generation tags; `chat_template.jinja` itself is unchanged. Our custom
   qwen3.6 template is unaffected.
-- **Image state:** `vllm-thor:latest` is still the 2026-10-31 build on
-  `7495e9e5a` (FlashInfer 0.7.2.post1); rebuild the new pin with
-  `./build.sh -j 8 --rebuild-pytorch --rebuild-flashinfer --rebuild-vllm`.
+- **2026-11-17 delta (main +77 commits; stack unchanged, so a bump is vLLM-only):**
+  merged #65186 (GDN prefill checkpoint export via per-sequence buffers), #67006
+  (online weight-only NVFP4 dense linear), #67094 (DSpine spec decode), #65802
+  (direct reload of online-quantized modules), #67571 (cap dummy-run requests by
+  draft slots), #67315 (monokernel + latency-specialized decode switch). Open
+  and Thor-relevant: #55366 (include SM110 in FA4 auto-selection), #61018
+  (Qwen4Exp compute_logits_local), #66101/#67236 (NVFP4 draft LM head),
+  #67741 (QSA top-k gvr_2 on SM100). #64163 still open, updated 11-17.
+- **Thor recipe update (forum 389198):** marco.pastorio moved to vLLM 0.33 +
+  official NVIDIA checkpoints. FP4-Local **64.5 tok/s C1 / 83.7 C2 / 125.8 C4**
+  (+38% over the 46.7 FP8-hybrid recipe); NVFP4 58.9/81.0/116.2; Tool Eval 94.
+  Techniques: FlashInfer CuTe DSL NVFP4 MoE enabled on SM110 (capability checks
+  only), PLE table (~27 GB) on NVMe with a 0.5 GiB GPU hot-row cache (65–80%
+  lookups never hit disk), MTP=3 with 47K draft vocab + FP8 draft head in full
+  CUDA graphs, screened lm_head (FP8 screen + exact BF16 rows), online FP8 for
+  HC GEMMs / dense side layers. This is the strongest Thor config seen so far
+  and a direct alternative to our W4A16 + disk_offload recipe.
+- **Mjolnir (forum 389216):** community Thor stack — sm_110 CuTe DSL decode
+  attention kernel, 6-bit e2m3 KV (25% smaller than FP8, +31% context), vLLM
+  backend with FA4 prefill fallback, MTP=6; claims 1.21× decode, +68% with MTP.
+  `GoBrrr-ai/mjolnir`, Apache-2.0.
+- **Image state:** `vllm-thor:latest` is now the rebuilt `d07b7db97` image
+  (vLLM 0.34.0rc1.dev595, torch 2.14.0a0, FlashInfer 0.7.4, jit-cache sm110a);
+  verified.
 - **2026-11-03 delta (in pin `ddbe9beb7`):** **#56102 merged 11-03** — SM110 is now excluded from
   cooperative top-k upstream; `patch_qsa_topk_sm110.py` self-skips when it sees
   `is_device_capability_family(110)` (add the check before the next bump).

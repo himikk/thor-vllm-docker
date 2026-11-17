@@ -5,7 +5,7 @@ place. Context and status commentary live in the root `README.md`
 (Upstream Tracking) and `recipes/qwen38-flash-next-notes.md`. Update the
 "as of" dates when you re-check.
 
-Last full sweep: **2026-11-16** (latest main HEAD).
+Last full sweep: **2026-11-17** (main HEAD `8ca766326`).
 
 ## vLLM repo (vllm-project/vllm)
 
@@ -24,6 +24,11 @@ Last full sweep: **2026-11-16** (latest main HEAD).
 | #65836 Qwen4Exp MTP local argmax reduction | https://github.com/vllm-project/vllm/pull/65836 |
 | #65859 pipeline parallelism for qwen3.8-flash-next | https://github.com/vllm-project/vllm/pull/65859 |
 | #60909 pin long-lived host buffers at exact size (PLE/mmap) | https://github.com/vllm-project/vllm/pull/60909 |
+| #55366 include SM110 in FA4 auto-selection (**Thor**) | https://github.com/vllm-project/vllm/pull/55366 |
+| #61018 Qwen4Exp `compute_logits_local` for batch-sharded sampling | https://github.com/vllm-project/vllm/pull/61018 |
+| #66101 NVFP4 draft LM-head validation beyond GB10 (Blackwell results) | https://github.com/vllm-project/vllm/pull/66101 |
+| #67236 default NVFP4 draft lm_head for MTP on DGX Spark (SM121) | https://github.com/vllm-project/vllm/pull/67236 |
+| #67741 QSA top-k default to FlashInfer gvr_2 on SM100 | https://github.com/vllm-project/vllm/pull/67741 |
 | #60967 size packed Mamba groups by the unpadded state (Qwen4Exp KV) | https://github.com/vllm-project/vllm/pull/60967 |
 | #54948 `VLLM_FLASHINFER_MOE_FUSED_FINALIZE` for deterministic MoE finalize | https://github.com/vllm-project/vllm/pull/54948 |
 | #61225 NVFP4 KV silent corruption (BLNHC) | https://github.com/vllm-project/vllm/issues/61225 |
@@ -93,6 +98,12 @@ Last full sweep: **2026-11-16** (latest main HEAD).
 | #67485 release warmup KV blocks (startup OOM) | 2026-11-13 | https://github.com/vllm-project/vllm/pull/67485 |
 | #64753 keep NVFP4 expert scales CSF-compressed with B12X | 2026-11-14 | https://github.com/vllm-project/vllm/pull/64753 |
 | #61815 online per-channel FP8 lm_head | 2026-11-13 | https://github.com/vllm-project/vllm/pull/61815 |
+| #65186 GDN prefill checkpoint export via per-sequence buffers | 2026-11-17 | https://github.com/vllm-project/vllm/pull/65186 |
+| #67006 online weight-only NVFP4 for dense linear | 2026-11-16 | https://github.com/vllm-project/vllm/pull/67006 |
+| #67094 Spec Decode: DSpine support | 2026-11-16 | https://github.com/vllm-project/vllm/pull/67094 |
+| #65802 direct reload of online-quantized modules | 2026-11-16 | https://github.com/vllm-project/vllm/pull/65802 |
+| #67571 cap dummy-run requests by draft slots | 2026-11-16 | https://github.com/vllm-project/vllm/pull/67571 |
+| #67315 monokernel + latency-specialized decode switch | 2026-11-16 | https://github.com/vllm-project/vllm/pull/67315 |
 | #64509 Qwen3.5 fused norm+quant / gate+quant | 2026-10-30 | https://github.com/vllm-project/vllm/pull/64509 |
 
 Quick status check (one line per ref):
@@ -122,6 +133,8 @@ GPU die is GB20B; Thor's die is GB10B — see meson `cuda.py` history.)
 | [388057](https://forums.developer.nvidia.com/t/qwen3-8-on-one-dgx-spark-400-task-follow-up-on-low-thinking-parallel-reasoning-and-thinking-budgets/388057) | 400-task study: Flash-Next low-thinking 384/400 @1.72 min/correct; 32K budget 387 @2.99; deep 364 @4.00 (TensorFold 0.6.0) | GB10 |
 | [388583](https://forums.developer.nvidia.com/t/qwen3-8-flash-next-chat-template-got-updated/388583) | Qwen commit `df589464`: response template + generation tags; `chat_template.jinja` unchanged, duplicate removed from tokenizer_config | both |
 | [389131](https://forums.developer.nvidia.com/t/dgx-spark-gb10-cdmm-driver-mode-stalls-weight-loading-at-22-mb-s-nvreg-coherentgpumemorymode-numa-fixes-it/389131) | **CDMM `driver` mode stalls weight loading at ~22 MB/s**; `NVreg_CoherentGPUMemoryMode=numa` + reboot fixes it (21.9 GB in 50 s; startup 48 min → 6 min) | GB10/Thor (UMA) |
+| [389198](https://forums.developer.nvidia.com/t/qwen3-8-flash-next-at-64-5-tok-s-on-jetson-agx-thor-with-nvidias-official-nvfp4-and-fp4-local-checkpoints/389198) | **Thor: official NVFP4 / FP4-Local + online FP8 side layers; FP4-Local 64.5 C1 / 83.7 C2 / 125.8 C4; +38% over 46.7 recipe**; PLE NVMe + 0.5 GiB GPU row cache, MTP=3, 47K draft vocab, FP8 draft head, screened lm_head | **Thor** ✅ |
+| [389216](https://forums.developer.nvidia.com/t/mjolnir-a-community-open-project-for-llm-serving-on-jetson-thor-1-21x-decode-kernel-fp6-kv-mtp-6-68-decode/389216) | **Mjolnir**: sm_110 CuTe DSL decode kernel, 6-bit e2m3 KV, vLLM backend, MTP=6; claims 1.21× decode, +68% with MTP | **Thor** ✅ |
 | [387486](https://forums.developer.nvidia.com/t/nvidia-spark-local-inference-serving-guides-for-single-and-dual-dgx-spark/387486) | flare-spark serving guides (NVIDIA `spark-local-inference`, single/dual Spark) | GB10 |
 | [381228](https://forums.developer.nvidia.com/t/qwen3-8-flash-next/381228) | Main DGX Spark thread (300+ posts; indexer_budget, HashK, quant wars) | GB10 |
 | [385463](https://forums.developer.nvidia.com/t/six-weeks-optimizing-qwen3-8-flash-next-on-one-dgx-spark-67-5-tok-s-median-decode-80-on-structured-work-reproducible-recipe-with-raw-data/385463) | Six-weeks recipe: 69.3 median / 91.9 @6 streams, 14-patch build — the reference stack | GB10 |

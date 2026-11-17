@@ -69,8 +69,8 @@ Thor-specific patches in `patches/`:
 
 ## Upstream Tracking
 
-PRs/issues in `vllm-project/vllm` that our local patches stand in for. Status as of 2026-11-16.
-Our vLLM pin: `d07b7db97` (2026-11-16, patch anchors verified). Stack: FlashInfer 0.7.4, torchvision 0.29.2, torchaudio 2.11.1, torch 2.14.0, transformers 5.20.2 (HEAD allows <5.24).
+PRs/issues in `vllm-project/vllm` that our local patches stand in for. Status as of 2026-11-17.
+Our vLLM pin: `d07b7db97` (2026-11-16, patch anchors verified). Main HEAD `8ca766326` (2026-11-17, stack unchanged). Stack: FlashInfer 0.7.4, torchvision 0.29.2, torchaudio 2.11.1, torch 2.14.0, transformers 5.20.2 (HEAD allows <5.24).
 Per-model serving notes: [`recipes/qwen38-flash-next-notes.md`](recipes/qwen38-flash-next-notes.md).
 Tracked URLs (PRs, forum threads, checkpoints): [`WATCHLIST.md`](WATCHLIST.md).
 
@@ -100,6 +100,10 @@ Tracked URLs (PRs, forum threads, checkpoints): [`WATCHLIST.md`](WATCHLIST.md).
 | #62275 | Disable CUTLASS FP4 MoE backend on sm_110 | merged 2026-11-03 | already in pin; NVFP4 MoE falls back to Marlin |
 | #63432 | Nested-config/YaRN drafts stay within max_position | merged 2026-11-10 | in pin; fixes MTP/DFlash past 262K |
 | #65077 | FP8 activations for Humming linear on SM100/SM110 | merged 2026-11-11 | in pin; Thor perf |
+| #55366 | Include SM110 in FA4 auto-selection | open, updated 11-16 | local `patch_fa2_gate` / FA4 path; watch |
+| #61018 | Qwen4Exp `compute_logits_local` for batch-sharded sampling | open | batch-sharded sampling |
+| #66101/#67236 | NVFP4 draft LM-head beyond GB10 / default on SM121 | open | only if moving qwen3.8 MTP to NVFP4 draft |
+| #67741 | QSA top-k default gvr_2 on SM100 | open | not SM110 yet |
 | #64163 | Integrated/UMA GPU MoE naive-path threshold (8–52% decode regression) | open, blocked | applies to Thor via `is_integrated_gpu`; wait for merge |
 | #58422 | Bug: TP=1 silent engine wedge (MTP4, NVFP4-KV, FlashInfer) | open | our serve config uses TP≥1 bf16 KV — low risk |
 | #60234 | Pipeline parallelism for Qwen4Exp PLE + MTP drafter | merged 2026-10-27 | — (in pin) |
