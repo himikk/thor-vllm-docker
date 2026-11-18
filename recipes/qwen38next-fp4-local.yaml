@@ -34,6 +34,7 @@ extra_args:
   - --performance-mode throughput
   - --optimization-level 3
   - --async-scheduling
+  - --gdn-prefill-backend cutedsl
   - --kv-cache-dtype bfloat16
   - --mamba-cache-dtype bfloat16
   - --mamba-ssm-cache-dtype bfloat16
