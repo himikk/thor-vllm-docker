@@ -7,9 +7,14 @@
 # uses the CuTe DSL kernels from the 0.7.4 jit-cache provider instead of Marlin.
 # mod qwen4-thor-ple-cache adds the CLOCK slot pool on top of upstream
 # disk_offload, so only missed PLE rows are read from the checkpoint.
+# mod qwen4-thor-spec-step captures the MTP draft decode steps as FULL graphs;
+# mod qwen4-thor-draft-head makes the heads, the hyperconnections and the dense
+# MTP parts 8-bit and scores a 47K-id draft vocabulary.
+# Measured results and the rejected alternatives: recipes/qwen38-flash-next-notes.md,
+# "Current FP4-Local recipe and results".
 recipe_version: "1"
 name: qwen38next FP4-Local baseline
-description: nvidia/Qwen3.8-Flash-Next-FP4-Local, CuTeDSL MoE mod, upstream disk_offload, MTP=3, BF16 KV, PIECEWISE
+description: nvidia/Qwen3.8-Flash-Next-FP4-Local, CuTeDSL MoE, 8-bit draft head/MTP/HC, PLE slot cache, MTP=3, BF16 KV, PIECEWISE
 
 model: nvidia/Qwen3.8-Flash-Next-FP4-Local
 model_path: linked/fn-fp4-local
@@ -59,8 +64,8 @@ extra_args:
   - --mamba-ssm-cache-dtype bfloat16
   - "--engram-config '{\"disk_offload\":true}'"
   - -cc.cudagraph_num_of_warmups=5
-  # Cap the KV pool explicitly: 9 GiB ~ 335K tokens is 1.28x the 262144-token
-  # request limit, and everything above it stays free for the host (UMA).
+  # Cap the KV pool explicitly: 9 GiB ~ 329K BF16 tokens is 1.26x the
+  # 262144-token request limit; everything above it stays free for the host.
   - --kv-cache-memory-bytes 9663676416
   - -cc.cudagraph_capture_sizes=[1,2,3,4,5,6,7,8,12,16,20,24]
 prep:
