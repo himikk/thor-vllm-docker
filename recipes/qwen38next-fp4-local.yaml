@@ -22,7 +22,7 @@ port: 8001
 bind: 127.0.0.1
 ctx: 262144
 seqs: 6
-gpu_mem: 0.85
+gpu_mem: 0.84
 mtp: 3
 prefix_cache: true
 cudagraph: piecewise
@@ -54,7 +54,7 @@ extra_args:
   - --optimization-level 3
   - --async-scheduling
   - --gdn-prefill-backend cutedsl
-  - --kv-cache-dtype fp8
+  - --kv-cache-dtype bfloat16
   - --mamba-cache-dtype bfloat16
   - --mamba-ssm-cache-dtype bfloat16
   - "--engram-config '{\"disk_offload\":true}'"

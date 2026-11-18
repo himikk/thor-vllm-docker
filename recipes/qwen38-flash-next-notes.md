@@ -127,6 +127,67 @@ draft manager to `FULL_DECODE_ONLY` when the draft attention backend reports
 `VLLM_SPEC_STEP_DRAFT_FULL_CG=1`. Measured: C1 36.2 -> 40.0-40.3 tok/s,
 C4 33.2 -> 35.4 tok/s, KV unchanged (514K).
 
+### Draft head, MTP dense and hyperconnections in 8-bit (mod `qwen4-thor-draft-head`)
+
+Port of NemoClaw's `qwen4exp-draft-head` overlay (0.33) to our 0.34 tree.  The
+port is a three-way merge — `git merge-file -p ours034 base v0.33.0 overlay` —
+with five hand-resolved conflicts marked `[thor]` in the files.  The mod replaces
+whole files, so it pins the pristine 0.34 sha256 and refuses to install when the
+image moves instead of silently reverting upstream fixes.  Two traps the merge
+set: it silently dropped the `ParallelLMHead` / `get_pp_group` imports (restored),
+and the overlay's `load_hc_pad()` wrote into "the last shard" of a
+`MergedColumnParallelLinear`, which in 0.34 is the pad entry itself
+(`padding_size` appends a third output size and 0.34 zeroes those rows natively),
+so that call is now conditional on the older API.
+
+Enabled here (the r8b set of forum 389198):
+
+- `QWEN4EXP_DRAFT_VOCAB` — 47,232-id reduced draft vocabulary,
+  `mods/qwen4-thor-draft-head/assets/draft_vocab_code_47232.npy`, built with the
+  overlay's `build_draft_vocab.py` from vLLM + the Python stdlib + this repo.
+  The target verifies every token, so the vocabulary can only change acceptance,
+  never the output.  Measured acceptance stayed at 53-55%.
+- `QWEN4EXP_DRAFT_HEAD_FP8`, `QWEN4EXP_MTP_DENSE_FP8`, `QWEN4EXP_HC_FP8` with
+  `QWEN4EXP_FP8_FORMAT=fp8_per_block` — online 8-bit for the BF16 dense parts the
+  checkpoint leaves unquantized (194 HC matrices: 1.30 -> 0.66 GB per step).
+- `QWEN4EXP_LM_HEAD_MXFP8` — online 8-bit target lm_head (1.18 -> 0.59 GiB read
+  per step; the drafter shares the quantized copy).  NemoClaw use the screened
+  head instead: same traffic, exact top-k logits, but it needs a port of its two
+  sampler/runner hooks, and 0.34 rewrote both `Sampler.add_request` (added
+  `may_mask_logits`, `logprob_token_ids_state`) and `GPUModelRunner.sample`
+  (batch sharder), so that port is still open.
+
+Effect on our stack, single sequence: C1 256 tokens 40.0-40.3 -> 45.4-46.1 tok/s,
+cold load of the weights grew to ~6 min (the online quantization runs at load).
+
+### MoE backend on sm_110: FlashInfer CUTLASS vs CuTe DSL
+
+Upstream excludes sm_110 from both: the CuTe DSL gates (`major != 10`,
+`is_device_capability_family(100)`) and the CUTLASS path
+(`FlashInferExperts._supports_current_device`, flashinfer#3134).  Each needs its
+own one-line widening mod — `qwen4-thor-cutedsl` or
+`qwen4-thor-fi-cutlass-moe`; install one, auto selection then picks it (the MTP
+layer's W4A16 experts stay on MARLIN either way).
+
+llama-benchy (`--depth 0 4096 8192 --concurrency 1 2 4 --tg 256 --latency-mode
+generation --enable-prefix-caching`), BF16 KV, `--max-num-seqs 6`, KV pool pinned
+at 9 GiB (329,041 tokens), `gpu_memory_utilization 0.84`.  tok/s total per
+concurrency, and peak:
+
+| depth | c1 | c2 | c4 | peak c4 | prefill pp2048 c1 / c4 |
+|---|---|---|---|---|---|
+| 0 | 41.8 | 57.3 | 90.3 | 124.7 | 1812 / 2224 |
+| 4096 | 43.4 | 62.1 | 85.9 | 120.3 | 1894 / 2061 |
+| 8192 | 37.1 | 60.5 | 83.3 | 116.7 | 2148 / 1901 |
+
+Same run on FlashInfer CUTLASS (same tree, `qwen4-thor-fi-cutlass-moe` instead of
+`qwen4-thor-cutedsl`): 31.3 / 46.6 / 73.6 at depth 0, 35.6 / 58.2 / 77.2 at
+4096, 29.3 / 43.6 / 68.5 at 8192, prefill 1411-1699 tok/s.  CuTe DSL is 6-28%
+faster on decode and ~28% faster on prefill, so CUTLASS stays only as the
+fallback mod.  (Note: with an explicit KV cap the CuTe DSL path's larger
+transient reservations no longer cost KV space; without the cap it left ~10 GiB
+less for the KV pool.)
+
 ## Upstream replacements to watch (see README table)
 
 Status as of 2026-11-18 (our pin `d07b7db97`; main HEAD `81a8cb063`):
