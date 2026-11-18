@@ -115,6 +115,18 @@ identical within a run) — the known greedy nondeterminism of the QSA top-k pat
 each staged step through upstream compact staging and compared, giving
 `max|diff| = 0` over 40 steps including real requests.
 
+### Draft decode in FULL CUDA graphs (mod `qwen4-thor-spec-step`)
+
+Stock vLLM (0.33 and 0.34) runs the MTP draft decode eagerly whenever the target
+is not in FULL cudagraphs: `AutoRegressiveSpeculator.init_cudagraph_manager`
+picks `FULL_DECODE_ONLY` only when the target's decode mode is FULL. Our
+FP4-Local recipe needs PIECEWISE for the target (GDN + QSA side-cache breaks),
+so all three draft passes per speculative step ran eagerly. The mod flips the
+draft manager to `FULL_DECODE_ONLY` when the draft attention backend reports
+`UNIFORM_SINGLE_TOKEN_DECODE` or better (ours: UNIFORM_BATCH), gated by
+`VLLM_SPEC_STEP_DRAFT_FULL_CG=1`. Measured: C1 36.2 -> 40.0-40.3 tok/s,
+C4 33.2 -> 35.4 tok/s, KV unchanged (514K).
+
 ## Upstream replacements to watch (see README table)
 
 Status as of 2026-11-18 (our pin `d07b7db97`; main HEAD `81a8cb063`):

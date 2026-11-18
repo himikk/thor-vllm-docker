@@ -16,7 +16,7 @@ model_path: linked/fn-fp4-local
 image: vllm-thor:latest
 container: vllm-thor
 served_model_name: qwen3.8-flash-next
-mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic, qwen4-thor-ple-cache]
+mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic, qwen4-thor-ple-cache, qwen4-thor-spec-step]
 
 port: 8001
 bind: 127.0.0.1
@@ -34,6 +34,8 @@ env:
   # Slot-pool cache for the PLE table: only missed rows reach the disk.
   VLLM_PLE_DISK_CACHE_GB: "0.5"
   VLLM_PLE_DISK_STATS_SEC: "60"
+  # Draft decode steps in FULL CUDA graphs (target stays PIECEWISE).
+  VLLM_SPEC_STEP_DRAFT_FULL_CG: "1"
 
 extra_args:
   - --language-model-only
