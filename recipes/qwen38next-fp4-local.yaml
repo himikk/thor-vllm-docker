@@ -14,7 +14,7 @@ model_path: linked/fn-fp4-local
 image: vllm-thor:latest
 container: vllm-thor
 served_model_name: qwen3.8-flash-next
-mods: [qwen4-thor-cutedsl]
+mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic]
 
 port: 8001
 bind: 127.0.0.1
@@ -28,6 +28,7 @@ verify: false
 
 env:
   VLLM_MARLIN_USE_ATOMIC_ADD: "0"
+  VLLM_MXFP8_TACTIC: "256:8"
 
 extra_args:
   - --language-model-only
