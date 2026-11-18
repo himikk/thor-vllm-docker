@@ -69,9 +69,10 @@ Thor-specific patches in `patches/`:
 
 ## Upstream Tracking
 
-PRs/issues in `vllm-project/vllm` that our local patches stand in for. Status as of 2026-11-17.
+PRs/issues in `vllm-project/vllm` that our local patches stand in for. Status as of 2026-11-19.
 Our vLLM pin: `d07b7db97` (2026-11-16, patch anchors verified). Main HEAD `8ca766326` (2026-11-17, stack unchanged). Stack: FlashInfer 0.7.4, torchvision 0.29.2, torchaudio 2.11.1, torch 2.14.0, transformers 5.20.2 (HEAD allows <5.24).
-Per-model serving notes: [`recipes/qwen38-flash-next-notes.md`](recipes/qwen38-flash-next-notes.md).
+Per-model serving notes: [`recipes/qwen38-flash-next-notes.md`](recipes/qwen38-flash-next-notes.md)
+(current FP4-Local recipe, its five mods and measured results: c1 41.8 / c4 90.3, peak 124.7 tok/s).
 Tracked URLs (PRs, forum threads, checkpoints): [`WATCHLIST.md`](WATCHLIST.md).
 
 | Ref | What | Status | Local fallback |
@@ -97,7 +98,8 @@ Tracked URLs (PRs, forum threads, checkpoints): [`WATCHLIST.md`](WATCHLIST.md).
 | #65930/#67042 | FlashInfer 0.7.3 → 0.7.4 | merged 2026-11-06 / 11-12 | both in pin |
 | #60491 | fp8_e5m2 KV on QSA for SM80/SM86 | closed unmerged 10-08 | superseded by #55557 for modern archs |
 | #61225 | Bug: NVFP4 KV cache silently corrupts under token-major (BLNHC) layout | open | avoid NVFP4 KV until fixed |
-| #62275 | Disable CUTLASS FP4 MoE backend on sm_110 | merged 2026-11-03 | already in pin; NVFP4 MoE falls back to Marlin |
+| #62275 | Disable CUTLASS FP4 MoE backend on sm_110 | merged 2026-11-03 | already in pin; NVFP4 MoE falls back to Marlin.  `mods/qwen4-thor-fi-cutlass-moe` re-enables it on purpose (flashinfer#3134), but CuTe DSL is 6-28% faster — see the notes |
+| — | CuTe DSL NVFP4 MoE gates exclude sm_110 (`major != 10`, `is_device_capability_family(100)`) | gated in vLLM 0.34 + FlashInfer 0.7.4 | `mods/qwen4-thor-cutedsl` (the FP4-Local recipe uses it; +19 tok/s decode at the time) |
 | #63432 | Nested-config/YaRN drafts stay within max_position | merged 2026-11-10 | in pin; fixes MTP/DFlash past 262K |
 | #65077 | FP8 activations for Humming linear on SM100/SM110 | merged 2026-11-11 | in pin; Thor perf |
 | #55366 | Include SM110 in FA4 auto-selection | open, updated 11-16 | local `patch_fa2_gate` / FA4 path; watch |

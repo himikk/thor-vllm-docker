@@ -60,6 +60,68 @@ The edit lives **in the blob behind the `config.json` symlink**
 
 The RadixArk NVFP4 snapshot is still stock (2048 / 4).
 
+## Current FP4-Local recipe and results (2026-11-19)
+
+`recipes/qwen38next-fp4-local.yaml` on `vllm-thor:latest`
+(vLLM 0.34.0rc1.dev595+gd07b7db97, FlashInfer 0.7.4), container `vllm-thor`,
+port 8001.  Mods: `qwen4-thor-cutedsl`, `qwen4-thor-mxfp8-tactic`,
+`qwen4-thor-ple-cache`, `qwen4-thor-spec-step`, `qwen4-thor-draft-head`.
+
+Model settings: NVFP4 routed experts + MXFP8 side layers + NVFP4 PLE from the
+official `nvidia/Qwen3.8-Flash-Next-FP4-Local` linked view, `--engram-config
+'{"disk_offload":true}'`, MTP K=3, BF16 KV and mamba caches, PIECEWISE target
+cudagraphs, `--max-num-seqs 6`, 262144 context, `--performance-mode throughput`,
+`--optimization-level 3`, `--async-scheduling`, `--gdn-prefill-backend cutedsl`,
+`-cc.cudagraph_num_of_warmups=5`, capture sizes 1-24.
+
+Memory: `gpu_memory_utilization 0.82` and the KV pool pinned with
+`--kv-cache-memory-bytes 9663676416` (9 GiB = 329,041 BF16 tokens, 1.26x the
+single-request limit), so vLLM leaves the rest of the UMA pool alone: ~109 GiB
+used, ~17 GiB free for the host and the checkpoint page cache.  `prep` drops the
+page cache first (`sudo -n sysctl -w vm.drop_caches=3`): vLLM refuses to start
+when free memory at startup is below `gpu_memory_utilization`, and on UMA the
+page cache of the previous run counts against it.
+
+Decode progression, single sequence, 256-token completions (`c1_256`):
+
+| stack | tok/s |
+|---|---|
+| upstream `disk_offload`, MoE on MARLIN | 11.6-11.7 |
+| + `qwen4-thor-cutedsl` (NVFP4 MoE on CuTe DSL) | 31.1-33.2 |
+| + CuteDSL GDN prefill + MXFP8 tactic 8 | 32.2 |
+| + `qwen4-thor-ple-cache` (CLOCK slot pool) | 34-37 |
+| + `qwen4-thor-spec-step` (draft decode in FULL graphs) | 40.0-40.3 |
+| + `qwen4-thor-draft-head` (8-bit heads, HC, MTP dense, vocab) | **44.2-48.9** |
+
+Throughput at parallelism, `llama-benchy --depth 0 4096 8192 --concurrency 1 2 4
+--tg 256 --latency-mode generation --enable-prefix-caching` (BF16 KV, `seqs: 6`,
+9 GiB pool): c1 41.8 / c2 57.3 / **c4 90.3 (peak 124.7)** tok/s at depth 0,
+43.4 / 62.1 / 85.9 at 4096, 37.1 / 60.5 / 83.3 at 8192; prefill pp2048
+1.8-2.2K tok/s.  Reproduce with the same command against
+`http://127.0.0.1:8001/v1`, model name `qwen3.8-flash-next`.
+
+Not taken, with the reason (all measured, not assumed):
+
+- **Screened target lm_head** (`QWEN4EXP_LM_HEAD_SCREENED`) — backport of PR
+  #60566; the authors measure sampling+head 5.3 -> 2.6 ms and cycle -1.5 ms
+  (43.3 -> 45.2 tok/s prose).  It installs its own wrappers on
+  `Sampler.add_request` and `GPUModelRunner.sample`, and 0.34 rewrote both
+  (`may_mask_logits`, `logprob_token_ids_state`, batch sharder), so the port
+  needs those two functions redone.  We get the same traffic reduction from
+  `QWEN4EXP_LM_HEAD_MXFP8` (an FP8 copy of the head) without touching the
+  sampler.
+- **PLE early fetch** (`VLLM_PLE_DISK_EARLY`) — hides the PLE wait inside the
+  draft passes.  The authors' own result: no gain at one sequence (+1.6 ms),
+  worse at four (step 81.8 -> 91.3 ms, GPU idle 5.5 -> 9.1 ms, target GPU
+  +5.6 ms).  Our slot pool already makes a lookup cost 0.11 ms per step
+  (`PLE disk stats`), so there is nothing to hide.
+- **FP8 KV cache** (`--kv-cache-dtype fp8`) — for the same 9 GiB pool it holds
+  600,441 tokens instead of 329,041 (+82%), and costs no extra device memory.
+  Kept BF16: the KV is read for every token of all 48 layers, and the stack
+  already carries FP8 in the heads, the hyperconnections and the MTP dense parts;
+  389198 also run BF16 KV.  If a future workload needs ~600K+ tokens of context
+  or 6x262K concurrency, this is the lever (or raise the pool).
+
 ## Why the PLE table is special
 
 The 51B / ~96 GiB n-gram table does not fit next to the weights in the 122 GB
