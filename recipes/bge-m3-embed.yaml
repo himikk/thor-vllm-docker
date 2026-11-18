@@ -18,7 +18,7 @@ port: 8090
 bind: 0.0.0.0
 ctx: 8192
 seqs: 64
-gpu_mem: 0.05
+gpu_mem: 0.075
 chunked_tokens: 524288
 load_format: auto
 
