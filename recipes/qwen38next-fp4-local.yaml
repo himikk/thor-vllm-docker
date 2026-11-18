@@ -16,13 +16,13 @@ model_path: linked/fn-fp4-local
 image: vllm-thor:latest
 container: vllm-thor
 served_model_name: qwen3.8-flash-next
-mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic, qwen4-thor-ple-cache, qwen4-thor-spec-step]
+mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic, qwen4-thor-ple-cache, qwen4-thor-spec-step, qwen4-thor-draft-head]
 
 port: 8001
 bind: 127.0.0.1
 ctx: 262144
 seqs: 1
-gpu_mem: 0.77
+gpu_mem: 0.85
 mtp: 3
 prefix_cache: true
 cudagraph: piecewise
@@ -36,6 +36,17 @@ env:
   VLLM_PLE_DISK_STATS_SEC: "60"
   # Draft decode steps in FULL CUDA graphs (target stays PIECEWISE).
   VLLM_SPEC_STEP_DRAFT_FULL_CG: "1"
+  # qwen4-thor-draft-head: online 8-bit for the BF16 dense parts (the PLE and
+  # MoE weights stay as the checkpoint has them).
+  QWEN4EXP_FP8_FORMAT: "fp8_per_block"
+  QWEN4EXP_MTP_DENSE_FP8: "1"
+  QWEN4EXP_HC_FP8: "1"
+  # Reduced MTP draft vocabulary: the drafter scores 47K ids instead of 248K.
+  QWEN4EXP_DRAFT_VOCAB: "/opt/mods/qwen4-thor-draft-head/assets/draft_vocab_code_47232.npy"
+  QWEN4EXP_DRAFT_HEAD_FP8: "1"
+  # Online 8-bit target lm_head (the 1.27 GB BF16 head is read every step; the
+  # drafter shares the quantized copy). Format comes from QWEN4EXP_FP8_FORMAT.
+  QWEN4EXP_LM_HEAD_MXFP8: "1"
 
 extra_args:
   - --language-model-only
