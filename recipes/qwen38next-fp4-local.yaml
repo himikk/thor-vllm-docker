@@ -5,6 +5,8 @@
 # view (no data copy) and the index is rewritten by the linker.
 # mod qwen4-thor-cutedsl widens the FlashInfer/vLLM SM110 gates so NVFP4 MoE
 # uses the CuTe DSL kernels from the 0.7.4 jit-cache provider instead of Marlin.
+# mod qwen4-thor-ple-cache adds the CLOCK slot pool on top of upstream
+# disk_offload, so only missed PLE rows are read from the checkpoint.
 recipe_version: "1"
 name: qwen38next FP4-Local baseline
 description: nvidia/Qwen3.8-Flash-Next-FP4-Local, CuTeDSL MoE mod, upstream disk_offload, MTP=3, BF16 KV, PIECEWISE
@@ -14,13 +16,13 @@ model_path: linked/fn-fp4-local
 image: vllm-thor:latest
 container: vllm-thor
 served_model_name: qwen3.8-flash-next
-mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic]
+mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic, qwen4-thor-ple-cache]
 
 port: 8001
 bind: 127.0.0.1
 ctx: 262144
 seqs: 1
-gpu_mem: 0.75
+gpu_mem: 0.77
 mtp: 3
 prefix_cache: true
 cudagraph: piecewise
@@ -29,6 +31,9 @@ verify: false
 env:
   VLLM_MARLIN_USE_ATOMIC_ADD: "0"
   VLLM_MXFP8_TACTIC: "256:8"
+  # Slot-pool cache for the PLE table: only missed rows reach the disk.
+  VLLM_PLE_DISK_CACHE_GB: "0.5"
+  VLLM_PLE_DISK_STATS_SEC: "60"
 
 extra_args:
   - --language-model-only

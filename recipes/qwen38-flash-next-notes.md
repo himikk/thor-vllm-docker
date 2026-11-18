@@ -79,6 +79,42 @@ Do not enable both. The native engram `cpu_offload` allocates the WHOLE table
 as one pinned buffer (96 GiB pinned — does not fit); `patch_ple_inc.py` lets the
 INC quant config of our checkpoint reach the unquantized PLE method.
 
+### Slot-pool cache on top of disk_offload (mod `qwen4-thor-ple-cache`)
+
+Port of NemoClaw's 0.33 `qwen4exp-ple-disk` CLOCK slot pool (forum 389198,
++163K KV tokens, ~2.4 ms/step) onto 0.34's `Qwen4ExpPLEDiskOffloadEmbedding`.
+The 0.33 overlay replaces whole files; here the subclass replaces only two
+methods, so it survives upstream edits to the parent.
+
+- `Qwen4ExpPLESlotCacheEmbedding` subclasses the upstream disk-offload class and
+  keeps `VLLM_PLE_DISK_CACHE_GB` worth of deduplicated table rows in a GPU pool
+  (`slots x 80 B` weights + `slots x 10 B` scales). Hits decode straight from
+  the pool; only misses are `pread` from the checkpoint files.
+- CLOCK eviction with pinning: rows of one step are pinned while the step is
+  staged, then released, so a burst never evicts rows it is about to reuse.
+- Prefill (`num_tokens > VLLM_PLE_DISK_CACHE_MAX_TOKENS`, default 32) bypasses
+  the pool and uses upstream compact staging — the pool path was 33 s on a 7K
+  prompt because every unique row miss turned into a 4K random read.
+- Knobs: `VLLM_PLE_DISK_CACHE_GB` (0.5), `VLLM_PLE_DISK_CACHE_SLOTS`,
+  `VLLM_PLE_DISK_READERS` (4), `VLLM_PLE_DISK_STATS_SEC` (0 = off),
+  `VLLM_PLE_DISK_CACHE_MAX_TOKENS`.
+- The host CLOCK index is numpy-only (`ple_slot_cache_host.py`) and the mod
+  ships a CPU self-test (`tests/test_slot_cache.py`) that checks the read
+  planner against direct `pread`, CLOCK pin/evict/rollback, and a full
+  end-to-end lookup.
+- Cost: pool 0.5 GiB GPU + 1.19 GiB host index. Measured on Thor: C1 34-37
+  tok/s (32.15 without), 7K prefill 2.42 s (2.62 s), KV 511K tokens at
+  `gpu_mem: 0.77` (487K without the mod at 0.75), hit rate 59% on short
+  synthetic prompts (389198 reports 82% on real traffic).
+
+**Do not use token-by-token text comparison across restarts as an exactness
+criterion on this stack.** At temperature 0 the same binary produced three
+different completions across restarts (divergence at char 4 / 29 / 129 / 103,
+identical within a run) — the known greedy nondeterminism of the QSA top-k path
+(#54521). The cache was instead validated in-process: a debug hook recomputed
+each staged step through upstream compact staging and compared, giving
+`max|diff| = 0` over 40 steps including real requests.
+
 ## Upstream replacements to watch (see README table)
 
 Status as of 2026-11-18 (our pin `d07b7db97`; main HEAD `81a8cb063`):
