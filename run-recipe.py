@@ -106,7 +106,15 @@ def main() -> int:
         if not dry and subprocess.run(cmd, shell=True, cwd=REPO).returncode != 0:
             die(f"prep step failed: {cmd}")
 
-    snap = resolve_snapshot(hf_cache, model, r.get("snapshot_rev", ""))
+    model_path = r.get("model_path")
+    if model_path:
+        snap = pathlib.Path(os.path.expanduser(str(model_path)))
+        if not snap.is_absolute():
+            snap = hf_cache / snap
+        if not (snap / "config.json").exists():
+            die(f"model_path has no config.json: {snap}")
+    else:
+        snap = resolve_snapshot(hf_cache, model, r.get("snapshot_rev", ""))
     try:
         snap_in_container = pathlib.Path("/hf") / snap.relative_to(hf_cache)
     except ValueError:
