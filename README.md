@@ -103,7 +103,11 @@ Tracked URLs (PRs, forum threads, checkpoints): [`WATCHLIST.md`](WATCHLIST.md).
 | #55366 | Include SM110 in FA4 auto-selection | open, updated 11-16 | local `patch_fa2_gate` / FA4 path; watch |
 | #61018 | Qwen4Exp `compute_logits_local` for batch-sharded sampling | open | batch-sharded sampling |
 | #66101/#67236 | NVFP4 draft LM-head beyond GB10 / default on SM121 | open | only if moving qwen3.8 MTP to NVFP4 draft |
-| #67741 | QSA top-k default gvr_2 on SM100 | open | not SM110 yet |
+| #67741 | QSA top-k default gvr_2 on SM100 | merged 2026-11-17 | SM100 only; SM110 still on the old path |
+| #67044 | deterministic sparse-indexer top-k set/order (`VLLM_DETERMINISTIC_SPARSE_TOPK`) | open, blocked | candidate replacement for `patches/kernel-det/` + `patch_qsa_det_topk.py` |
+| #67347 | share the Qwen4Exp disk_offload row reader | open, blocked | no behavior change; relevant to our PLE disk path |
+| #67097 | map safetensors read-only on integrated GPUs | open, dirty | could cut UMA load duplication on Thor |
+| #67897 | Context Aware Sparse LM Head for MTP (BF16 rows) | open, stacked | upstream form of 389198's reduced draft head; wait/port |
 | #64163 | Integrated/UMA GPU MoE naive-path threshold (8–52% decode regression) | open, blocked | applies to Thor via `is_integrated_gpu`; wait for merge |
 | #58422 | Bug: TP=1 silent engine wedge (MTP4, NVFP4-KV, FlashInfer) | open | our serve config uses TP≥1 bf16 KV — low risk |
 | #60234 | Pipeline parallelism for Qwen4Exp PLE + MTP drafter | merged 2026-10-27 | — (in pin) |

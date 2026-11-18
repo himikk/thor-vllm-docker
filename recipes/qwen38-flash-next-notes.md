@@ -81,7 +81,7 @@ INC quant config of our checkpoint reach the unquantized PLE method.
 
 ## Upstream replacements to watch (see README table)
 
-Status as of 2026-11-17 (our pin `d07b7db97`; main HEAD `8ca766326`):
+Status as of 2026-11-18 (our pin `d07b7db97`; main HEAD `81a8cb063`):
 
 - **QSA KV dtype: FP8 e4m3 main KV cache on the QSA path landed via #55557
   (merged 2026-09-16, already in our pin).** Older "QSA requires BF16 KV"
@@ -174,10 +174,31 @@ Status as of 2026-11-17 (our pin `d07b7db97`; main HEAD `8ca766326`):
   CUDA graphs, screened lm_head (FP8 screen + exact BF16 rows), online FP8 for
   HC GEMMs / dense side layers. This is the strongest Thor config seen so far
   and a direct alternative to our W4A16 + disk_offload recipe.
+
+- **2026-11-18 delta (main +115 commits; stack unchanged, bump is vLLM-only):**
+  merged #67741 (QSA top-k gvr_2 default, **SM100 only** — not Thor),
+  #68154 (Qwen4Exp HC up+gate mix raster), #67053 (retain Mamba decode-crossed
+  boundary states), #64109 (DFlash/DSpark drafter KV tail only), #67724
+  (device-generic streams/events in the D2H copy path). Open and important:
+  #67044 deterministic sparse-indexer top-k (canonical set+order behind
+  `VLLM_DETERMINISTIC_SPARSE_TOPK` — likely upstream replacement for our
+  `kernel-det` stack), #67347 shared disk_offload row reader, #67097 read-only
+  safetensors mapping on integrated GPUs (UMA load memory), #67897 Context
+  Aware Sparse LM Head for MTP (upstream form of the 389198 47K/screened draft
+  head), #65338 GDN packed decode + speculative recurrence, #68205 DFlash2
+  speculator-trained drafter warmup failure.
+- **Mjolnir vLLM 0.34 (2026-11-17):** the repo now carries a 0.34 patch set
+  incl. `thor-sm110-cutedsl-moe-gate.patch` (vLLM gate) +
+  `fi-cutedsl-moe-sm110-0.34.patch` (the two FlashInfer wrapper gates) — exactly
+  the 3-line port we identified for 389198; `moe_utils` majors are already
+  upstream. Also `thor-qwen4-qsa-mjolnir.patch` (probe-gated Mjolnir decode for
+  QSA layers, `MJOLNIR_ATTN_QSA`, fallback for prefill/verify/mixed) and
+  FA4 hd256 1CTA decode. Caveat: measured models are Qwen3.8-27B and
+  Qwen3.6-35B; Flash-Next QSA is not yet benchmarked end-to-end.
 - **Mjolnir (forum 389216):** community Thor stack — sm_110 CuTe DSL decode
   attention kernel, 6-bit e2m3 KV (25% smaller than FP8, +31% context), vLLM
   backend with FA4 prefill fallback, MTP=6; claims 1.21× decode, +68% with MTP.
-  `GoBrrr-ai/mjolnir`, Apache-2.0.
+  vLLM 0.34.0 landed 11-17; `GoBrrr-ai/mjolnir`, Apache-2.0.
 - **Image state:** `vllm-thor:latest` is now the rebuilt `d07b7db97` image
   (vLLM 0.34.0rc1.dev595, torch 2.14.0a0, FlashInfer 0.7.4, jit-cache sm110a);
   verified.
