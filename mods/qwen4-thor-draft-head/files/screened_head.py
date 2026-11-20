@@ -584,14 +584,15 @@ def find_screened_head(model) -> ScreenedLMHead | None:
 @functools.cache
 def _install_hooks() -> None:
     """The two runner hunks of PR #60566, applied at load as wrappers so that
-    this overlay does not ship model_runner.py / sampler.py copies (the
-    qwen4exp-spec-step overlay already mounts its own model_runner.py)."""
+    this overlay ships no model_runner.py / sampler.py copies."""
     from vllm.v1.worker.gpu.model_runner import GPUModelRunner
     from vllm.v1.worker.gpu.sample.sampler import Sampler
 
     def add_request(self, req_idx, sampling_params) -> None:
-        # Sampler.add_request (sampler.py:96-108) with PR #60566's split: like
-        # needs_logits_processing, minus temperature, top-k, top-p, min-p.
+        # Sampler.add_request (0.34: sampler.py:99-110, incl. may_mask_logits)
+        # with PR #60566's split: like needs_logits_processing, minus
+        # temperature, top-k, top-p, min-p.  Ported from Mjolnir PR #81, which
+        # carries the 0.34 form of the same two hooks.
         if not hasattr(self, "uses_logits_processors"):
             self.uses_logits_processors = np.zeros_like(self.needs_logits_processing)
         needs_processing = self.sampling_states.add_request(req_idx, sampling_params)
@@ -613,7 +614,12 @@ def _install_hooks() -> None:
                 )
             self.screen_processor_reason[req_idx] = code
         self.uses_logits_processors[req_idx] = uses_processors
-        self.needs_logits_processing[req_idx] = needs_processing or uses_processors
+        # 0.34 splits the mask decision out of needs_logits_processing
+        # (sampling_states.masks_logits, may_mask_logits); the stock body sets
+        # both, so the wrapper must too or masks/stats go stale.
+        may_mask = self.sampling_states.masks_logits(req_idx) or uses_processors
+        self.needs_logits_processing[req_idx] = needs_processing or may_mask
+        self.may_mask_logits[req_idx] = may_mask
         self.logprob_token_ids_state.add_request(req_idx, sampling_params)
         if self.trace_replay_state is not None:
             self.trace_replay_state.add_request(req_idx, sampling_params)

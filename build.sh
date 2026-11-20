@@ -15,8 +15,11 @@ declare -A REFS=(
     [torchvision]="v0.29.2"
     [torchaudio]="v2.11.1"
     [triton]="v3.8.0"
-    # vLLM main@d07b7db97 (2026-11-16). Patch anchors verified on bump.
-    [vllm]="d07b7db9785564549d163937b5d5d9c04c76d626"
+    # vLLM main@d2da27eb2 (2026-11-19, post-v0.34.0; first release cut of
+    # 0.34 was v0.34.0 on 2026-11-16). Runtime patch anchors and the mod
+    # patch.py files verified on this tree; qwen4_exp model/mtp/hyperconnection
+    # are byte-identical to d07b7db97, so the whole-file mods need no re-merge.
+    [vllm]="d2da27eb2defb88377636fba83d9a41ad35bf44d"
     [vllm_omni]="651b03225b69fe825525e1cfa00300fe856fcea0"
     # flashinfer v0.7.4: matches the flashinfer pin in vLLM requirements
     # (the sed in Dockerfile strips it; we build from source). Native SM110
