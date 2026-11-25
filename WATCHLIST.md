@@ -5,7 +5,7 @@ place. Context and status commentary live in the root `README.md`
 (Upstream Tracking) and `recipes/qwen38-flash-next-notes.md`. Update the
 "as of" dates when you re-check.
 
-Last full sweep: **2026-11-18** (main HEAD `81a8cb063`).
+Last full sweep: **2026-11-25** (main HEAD `aec644a8f`, tag `v0.34.1rc0` at `f2f9edca`).
 
 ## vLLM repo (vllm-project/vllm)
 
@@ -18,7 +18,6 @@ Last full sweep: **2026-11-18** (main HEAD `81a8cb063`).
 | #54521 greedy nondeterminism near indexer_budget | https://github.com/vllm-project/vllm/issues/54521 |
 | #52532 Canonicalize Marlin MoE token order | https://github.com/vllm-project/vllm/pull/52532 |
 | #56084 exclude SM110 from cooperative_topk | https://github.com/vllm-project/vllm/pull/56084 |
-| #64163 integrated/UMA GPU MoE naive-path threshold (8–52% decode regression on GB10; Thor is UMA too) | https://github.com/vllm-project/vllm/pull/64163 |
 | #65054 GDN prefill on SM110: CuteDSL / FlashInfer kernels (**Thor**) | https://github.com/vllm-project/vllm/issues/65054 |
 | #65642 Qwen4Exp hybrid cache spec plumbing (touches KV/mamba patches) | https://github.com/vllm-project/vllm/pull/65642 |
 | #65836 Qwen4Exp MTP local argmax reduction | https://github.com/vllm-project/vllm/pull/65836 |
@@ -31,7 +30,6 @@ Last full sweep: **2026-11-18** (main HEAD `81a8cb063`).
 | #60967 size packed Mamba groups by the unpadded state (Qwen4Exp KV) | https://github.com/vllm-project/vllm/pull/60967 |
 | #54948 `VLLM_FLASHINFER_MOE_FUSED_FINALIZE` for deterministic MoE finalize | https://github.com/vllm-project/vllm/pull/54948 |
 | #61225 NVFP4 KV silent corruption (BLNHC) | https://github.com/vllm-project/vllm/issues/61225 |
-| #62847 stage CPU-offloaded PLE rows when UVA is unavailable | https://github.com/vllm-project/vllm/pull/62847 |
 | #64315 Qwen4Exp routed experts on DeepGEMM MegaMoE | https://github.com/vllm-project/vllm/pull/64315 |
 | #54076 Mamba cache group block size for align-mode chunk splitting (our `patch_mamba_block_size.py`) | https://github.com/vllm-project/vllm/pull/54076 |
 | #62383/#62409 Qwen4Exp prefill crossing 262,144 native boundary crashes; floor M-RoPE cache on served window | https://github.com/vllm-project/vllm/issues/62383 |
@@ -55,13 +53,12 @@ Last full sweep: **2026-11-18** (main HEAD `81a8cb063`).
 
 | Ref | URL |
 |-----|-----|
-| #60068 MTP confidence early-stop (CONFLICTING since 10-30, after #63205) | https://github.com/vllm-project/vllm/pull/60068 |
+| #60068 MTP confidence stop, max depth + fallback (no movement since 11-12, last commit 10-12, 0 reviews, dirty; port ourselves if the K-sweep justifies it) | https://github.com/vllm-project/vllm/pull/60068 |
 | #59740 context-aware sparse draft LM head | https://github.com/vllm-project/vllm/pull/59740 |
 | #58863 RecoverSSM (GDN + PLE short conv) | https://github.com/vllm-project/vllm/pull/58863 |
 | #64199 NVFP4 main KV for QSA via FlashInfer | https://github.com/vllm-project/vllm/pull/64199 |
 | #64161 Mamba align sub-block advance | https://github.com/vllm-project/vllm/pull/64161 |
 | #60234 pipeline parallelism for Qwen4Exp PLE + MTP | https://github.com/vllm-project/vllm/pull/60234 |
-| #59209 HiSparse for QSA | https://github.com/vllm-project/vllm/pull/59209 |
 | #56273 packed NVFP4 PLE embeddings | https://github.com/vllm-project/vllm/pull/56273 |
 
 ### Merged — historical anchors (in our pins already)
@@ -118,11 +115,15 @@ Last full sweep: **2026-11-18** (main HEAD `81a8cb063`).
 | #67571 cap dummy-run requests by draft slots | 2026-11-16 | https://github.com/vllm-project/vllm/pull/67571 |
 | #67315 monokernel + latency-specialized decode switch | 2026-11-16 | https://github.com/vllm-project/vllm/pull/67315 |
 | #64509 Qwen3.5 fused norm+quant / gate+quant | 2026-10-30 | https://github.com/vllm-project/vllm/pull/64509 |
+| #59209 HiSparse for QSA | 2026-11-19 | https://github.com/vllm-project/vllm/pull/59209 |
+| #69065 GDN fused CUDA MTP decode for 16-bit state (up to +5.3% decode on Qwen3.8-Flash-Next) | 2026-11-21 | https://github.com/vllm-project/vllm/pull/69065 |
+| #64163 sorted fused-MoE path on integrated GPUs (UMA; Triton path only, not our CuTeDSL MoE) | 2026-11-24 | https://github.com/vllm-project/vllm/pull/64163 |
+| #62847 stage CPU-offloaded PLE rows when UVA is unavailable (cpu_offload, not our disk_offload) | 2026-11-25 | https://github.com/vllm-project/vllm/pull/62847 |
 
 Quick status check (one line per ref):
 
 ```bash
-for n in 58815 55122 54521 52532 56084 64163 54076 62383 56088 54912 60843 52244 58449 55294 62847 64312 64315 65054 60967 54948 65642 65836 65859 60909 60068 59740 58863 64199 64770; do
+for n in 58815 55122 54521 52532 56084 54076 62383 56088 54912 60843 52244 58449 55294 64315 65054 60967 54948 65642 65836 65859 60909 60068 59740 58863 64199 67044 66464 66941 67347 67097 67897 65338 60566; do
   gh api repos/vllm-project/vllm/pulls/$n --jq '"\(.number) \(.state) merged=\(.merged) upd=\(.updated_at[0:10]) \(.title[0:60])"'
 done
 ```
