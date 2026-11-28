@@ -36,7 +36,7 @@ SENTINEL = "THOR_DRAFT_HEAD"
 
 # pristine 0.34 content -> replacement, per target file.
 REPLACED = {
-    "model.py": "a0203cedce4f9a39ff3c3dc5b8a495e0494ebeb420c0a3393a356a691511b13e",
+    "model.py": "061df19d5f34df5d26ebfb814be0c6935c261ea8d74e3550fc7f61b5f5acaf89",
     "mtp.py": "d29879708c043ac9fbd57fbd2b339795082988cb60de52b36267705b6a32c53f",
     "hyperconnection.py": "c48dad2f0cbc2c0e982379d93fe195a3c0446a6a340a85e08c4f68a9d21f3909",
 }

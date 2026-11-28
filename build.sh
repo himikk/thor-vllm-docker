@@ -15,11 +15,15 @@ declare -A REFS=(
     [torchvision]="v0.29.2"
     [torchaudio]="v2.11.1"
     [triton]="v3.8.0"
-    # vLLM main@d2da27eb2 (2026-11-19, post-v0.34.0; first release cut of
-    # 0.34 was v0.34.0 on 2026-11-16). Runtime patch anchors and the mod
-    # patch.py files verified on this tree; qwen4_exp model/mtp/hyperconnection
-    # are byte-identical to d07b7db97, so the whole-file mods need no re-merge.
-    [vllm]="d2da27eb2defb88377636fba83d9a41ad35bf44d"
+    # vLLM tag v0.34.1rc0 @ f2f9edca (2026-11-24). Over v0.34.0 this carries
+    # #69065 (fused CUDA MTP decode for 16-bit recurrent state, up to +5.3%
+    # decode on Qwen3.8-Flash-Next -- we serve BF16 Mamba state), #59209
+    # (HiSparse for QSA), #68048 and #68684. Runtime patches, the #52532
+    # cherry-pick and every mod patch.py verified on this tree: model.py moved
+    # by three upstream hunks (re-merged into qwen4-thor-draft-head), mtp.py
+    # and hyperconnection.py unchanged, and patch_mamba_block_size.py is now a
+    # no-op because 0.34.1 aligns the split upstream.
+    [vllm]="f2f9edcac30d128bc090a3c032e4ba125716a641"
     [vllm_omni]="651b03225b69fe825525e1cfa00300fe856fcea0"
     # flashinfer v0.7.4: matches the flashinfer pin in vLLM requirements
     # (the sed in Dockerfile strips it; we build from source). Native SM110

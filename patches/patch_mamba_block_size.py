@@ -74,18 +74,29 @@ t = SC.read_text()
 B_SCHED = f"        block_size = self.block_size  {SENTINEL} scheduler block size (LCM of groups) == mamba block size\n"
 if SENTINEL not in t:
     b = "        block_size = self.cache_config.block_size\n        # The last block-aligned position whose state can be cached. With\n"
-    if t.count(b) != 1:
+    if t.count(b) == 1:
+        t = t.replace(b, B_SCHED + "        # The last block-aligned position whose state can be cached. With\n", 1)
+        SC.write_text(t)
+        import ast
+
+        ast.parse(t)
+        print("[patch_mamba_block_size] scheduler split fixed", flush=True)
+    elif "_mamba_block_aligned_split" in t:
+        # 0.34.1rc0 rewrote the split into _mamba_block_aligned_split() and
+        # derives cache_config.block_size from the prefix-cacheable groups only
+        # (engine/core.py "Exclude groups that opt out of prefix caching"), so
+        # the QSA ring's small block no longer drags it below the mamba block.
+        # The split now aligns to the right size by itself.
+        print(
+            "[patch_mamba_block_size] upstream block-aligned split present - not needed",
+            flush=True,
+        )
+    else:
         print(
             "[patch_mamba_block_size] ERROR: scheduler split anchor not found",
             flush=True,
         )
         sys.exit(1)
-    t = t.replace(b, B_SCHED + "        # The last block-aligned position whose state can be cached. With\n", 1)
-    SC.write_text(t)
-    import ast
-
-    ast.parse(t)
-    print("[patch_mamba_block_size] scheduler split fixed", flush=True)
 else:
     print("[patch_mamba_block_size] scheduler already patched", flush=True)
 
