@@ -117,19 +117,18 @@ class GatedResidual(nn.Module):
                 disable_tp=True,
             )
             # [thor] 0.34's MergedColumnParallelLinear pads natively: its
-            # output_sizes gains a pad entry, _zero_output_padding fills it and
-            # weight_loader_numel stops the loader from expecting those rows.
+            # output_sizes gains a pad entry, the pad rows are zeroed and
+            # weight_loader_numel stops the loader from expecting them.
             # The 0.33 overlay's manual pad load addresses a shard that no
             # longer exists (shard id len(output_sizes)-1 == 2), so only use it
-            # on a tree without that support.
-            if (
-                down_quant is not None
-                and self.pad_size
-                and not hasattr(
-                    self.input_mix_weight_down_block_inject, "padding_fill_params"
-                )
-            ):
-                load_hc_pad(self.input_mix_weight_down_block_inject, self.pad_size)
+            # on a tree without that support. 0.34.0 exposed
+            # padding_fill_params, 0.34.1 only padding_size; accept either.
+            down_linear = self.input_mix_weight_down_block_inject
+            native_pad = getattr(down_linear, "padding_size", 0) > 0 or hasattr(
+                down_linear, "padding_fill_params"
+            )
+            if down_quant is not None and self.pad_size and not native_pad:
+                load_hc_pad(down_linear, self.pad_size)
             weight = self.input_mix_weight_down_block_inject.weight
             self._use_hc_down_silu = (
                 down_quant is None  # [hc-fp8] the fused kernel needs a BF16 weight

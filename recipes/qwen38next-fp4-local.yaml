@@ -27,7 +27,9 @@ port: 8001
 bind: 127.0.0.1
 ctx: 262144
 seqs: 6
-gpu_mem: 0.82
+# 0.82 needs 100.7 GiB free at startup; 0.80 needs 98.2 and the KV pool is
+# pinned separately by --kv-cache-memory-bytes, so decode capacity is the same.
+gpu_mem: 0.80
 mtp: 3
 prefix_cache: true
 cudagraph: piecewise
