@@ -2,16 +2,16 @@
 from jschmied/qwen38-flash-next-gb10@20f64c4c (upstream vllm#55122) via
 blazux/qwen3.8-Flash-DGX; no license at the pin — attribution: @jschmied.
 built standalone as `_C_det` (see patches/kernel-det/build_det.py).
-  VLLM_QSA_DET_TOPK=1        use _C_det.persistent_topk instead of _C.persistent_topk
-  VLLM_QSA_DET_LIB=<path>    the .so (default /opt/llm/kernel-det/_C_det.so)
+  THOR_QSA_DET_TOPK=1        use _C_det.persistent_topk instead of _C.persistent_topk
+  THOR_QSA_DET_LIB=<path>    the .so (default /opt/llm/kernel-det/_C_det.so)
 The kernel only instantiates k in {512, 1024, 2048} and asserts
 chunk_size >= TopK, i.e. it needs at least k candidate columns. With fewer
 columns than k (short prompts, cudagraph profile dummies) the wrapper
 routes to _qsa_exact_topk from patch_qsa_exact_topk.py — same selection,
 same -1 padding contract, deterministic; the stock kernel has no such
 assert and the exact path mirrors its output.
-Inert without VLLM_QSA_DET_TOPK. Composes with patch_qsa_exact_topk.py
-(VLLM_QSA_EXACT_TOPK wins when set; this patch requires it to be applied).
+Inert without THOR_QSA_DET_TOPK. Composes with patch_qsa_exact_topk.py
+(THOR_QSA_EXACT_TOPK wins when set; this patch requires it to be applied).
 `off` removes byte-exactly."""
 import sys
 import os
@@ -36,9 +36,9 @@ ANCHOR = '''    topk_op = (
 '''
 NEW = '''    # ---- QSADET (jschmied 2026-09-03) ----
     import os as _os
-    if _os.environ.get("VLLM_QSA_DET_TOPK"):
+    if _os.environ.get("THOR_QSA_DET_TOPK"):
         if not getattr(_topk, "_qsadet_loaded", False):
-            _lib = _os.environ.get("VLLM_QSA_DET_LIB", "/opt/llm/kernel-det/_C_det.so")
+            _lib = _os.environ.get("THOR_QSA_DET_LIB", "/opt/llm/kernel-det/_C_det.so")
             torch.ops.load_library(_lib)
             _topk._qsadet_loaded = True
             print(f"QSADET active: {_lib}", flush=True)
@@ -53,7 +53,7 @@ NEW = '''    # ---- QSADET (jschmied 2026-09-03) ----
 '''
 WRAPPER = '''
 
-# thor-qsa-det-topk-wrapper: deterministic dispatch (VLLM_QSA_DET_TOPK=1)
+# thor-qsa-det-topk-wrapper: deterministic dispatch (THOR_QSA_DET_TOPK=1)
 _QSA_DET_K = (512, 1024, 2048)
 
 
@@ -94,5 +94,5 @@ else:
     assert s.count(ANCHOR) == 1, "anchor"
     s = s.replace(ANCHOR, NEW) + WRAPPER
     open(TARGET, "w").write(s)
-    print("  qsadet INSTALLED (inert unless VLLM_QSA_DET_TOPK=1; exact fallback "
+    print("  qsadet INSTALLED (inert unless THOR_QSA_DET_TOPK=1; exact fallback "
           "for columns<k or k not in {512,1024,2048})")

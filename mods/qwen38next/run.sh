@@ -4,7 +4,7 @@
 # Phases (invoked by run-recipe.py / docker-entrypoint.sh):
 #   host-download    download NVFP4 base checkpoint + FP8-hybrid delta (~139 GiB)
 #   container-init   patch the installed vLLM for the W4A16 GPTQ-Marlin profile
-#                    (may_have_bias=False + VLLM_MOE_WNA16_FORCE_BACKEND hook)
+#                    (may_have_bias=False + THOR_MOE_WNA16_FORCE_BACKEND hook)
 #   verify <url>     determinism stand (E1 x8 short + E2 x6 long)
 set -euo pipefail
 
@@ -24,7 +24,7 @@ container-init)
         echo "[qwen38next] installed auto_gptq.py not found - skipping"
         exit 0
     fi
-    if grep -q 'VLLM_MOE_WNA16_FORCE_BACKEND' "$P"; then
+    if grep -q 'THOR_MOE_WNA16_FORCE_BACKEND' "$P"; then
         echo "[qwen38next] auto_gptq already patched - skipping"
         exit 0
     fi

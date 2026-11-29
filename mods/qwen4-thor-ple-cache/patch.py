@@ -5,8 +5,8 @@ Installs `ple_slot_cache_host.py` (NumPy-only CLOCK index and read planner)
 and `ple_slot_cache.py` (the embedding subclass) next to the 0.34
 `nvidia/ngram_embedding.py`, and patches the embedding-class selection in
 `Qwen4ExpNGramEmbedding.__init__` so that `Qwen4ExpPLESlotCacheEmbedding`
-replaces `Qwen4ExpPLEDiskOffloadEmbedding` when `VLLM_PLE_DISK_CACHE_GB` (or
-`VLLM_PLE_DISK_CACHE_SLOTS`) is set.
+replaces `Qwen4ExpPLEDiskOffloadEmbedding` when `THOR_PLE_DISK_CACHE_GB` (or
+`THOR_PLE_DISK_CACHE_SLOTS`) is set.
 
 The insertion point is after `use_reduce_scatter` is decided, so the stock
 disk-offload semantics (full rows per rank, no reduce-scatter) are kept.
@@ -33,8 +33,8 @@ ANCHOR = "        self.ngram_embedding = embedding_cls(\n"
 BLOCK = '''        if (
             embedding_cls is Qwen4ExpPLEDiskOffloadEmbedding
             and (
-                os.environ.get("VLLM_PLE_DISK_CACHE_GB")  # PLE_SLOT_CACHE
-                or os.environ.get("VLLM_PLE_DISK_CACHE_SLOTS")
+                os.environ.get("THOR_PLE_DISK_CACHE_GB")  # PLE_SLOT_CACHE
+                or os.environ.get("THOR_PLE_DISK_CACHE_SLOTS")
             )
         ):
             from .ple_slot_cache import Qwen4ExpPLESlotCacheEmbedding

@@ -7,7 +7,7 @@ by blazux/qwen3.8-Flash-DGX#3 and independently on V100). The cooperative
 kernel is unusable on sm_110a (see patch_qsa_topk_sm110), so this box always
 runs the broken persistent kernel — including decode rows=1 shapes.
 
-VLLM_QSA_EXACT_TOPK=1 replaces the kernel call with an exact torch.topk over
+THOR_QSA_EXACT_TOPK=1 replaces the kernel call with an exact torch.topk over
 the visible columns: deterministic, no dropped candidates. Prefill cost
 ~10-40% on long prompts (README-measured on GB10); decode unchanged.
 
@@ -73,8 +73,8 @@ src = src.replace("import torch\n", "import torch\nimport os\n", 1)
 
 src += f'''
 
-# {SENTINEL} exact top-k (VLLM_QSA_EXACT_TOPK=1), see vllm#51782
-_QSA_TOPK_MODE = os.environ.get("VLLM_QSA_EXACT_TOPK", "0").strip().lower()
+# {SENTINEL} exact top-k (THOR_QSA_EXACT_TOPK=1), see vllm#51782
+_QSA_TOPK_MODE = os.environ.get("THOR_QSA_EXACT_TOPK", "0").strip().lower()
 if _QSA_TOPK_MODE in ("true", "yes", "on"):
     _QSA_TOPK_MODE = "1"
 _QSA_COLS_CACHE: dict = {{}}
@@ -114,4 +114,4 @@ import ast
 
 ast.parse(src)
 P.write_text(src)
-print("[patch_qsa_exact_topk] patched OK (opt-in via VLLM_QSA_EXACT_TOPK=1)", flush=True)
+print("[patch_qsa_exact_topk] patched OK (opt-in via THOR_QSA_EXACT_TOPK=1)", flush=True)

@@ -110,7 +110,7 @@ Not taken, with the reason (all measured, not assumed):
   needs those two functions redone.  We get the same traffic reduction from
   `QWEN4EXP_LM_HEAD_MXFP8` (an FP8 copy of the head) without touching the
   sampler.
-- **PLE early fetch** (`VLLM_PLE_DISK_EARLY`) — hides the PLE wait inside the
+- **PLE early fetch** (`THOR_PLE_DISK_EARLY`) — hides the PLE wait inside the
   draft passes.  The authors' own result: no gain at one sequence (+1.6 ms),
   worse at four (step 81.8 -> 91.3 ms, GPU idle 5.5 -> 9.1 ms, target GPU
   +5.6 ms).  Our slot pool already makes a lookup cost 0.11 ms per step
@@ -149,17 +149,17 @@ The 0.33 overlay replaces whole files; here the subclass replaces only two
 methods, so it survives upstream edits to the parent.
 
 - `Qwen4ExpPLESlotCacheEmbedding` subclasses the upstream disk-offload class and
-  keeps `VLLM_PLE_DISK_CACHE_GB` worth of deduplicated table rows in a GPU pool
+  keeps `THOR_PLE_DISK_CACHE_GB` worth of deduplicated table rows in a GPU pool
   (`slots x 80 B` weights + `slots x 10 B` scales). Hits decode straight from
   the pool; only misses are `pread` from the checkpoint files.
 - CLOCK eviction with pinning: rows of one step are pinned while the step is
   staged, then released, so a burst never evicts rows it is about to reuse.
-- Prefill (`num_tokens > VLLM_PLE_DISK_CACHE_MAX_TOKENS`, default 32) bypasses
+- Prefill (`num_tokens > THOR_PLE_DISK_CACHE_MAX_TOKENS`, default 32) bypasses
   the pool and uses upstream compact staging — the pool path was 33 s on a 7K
   prompt because every unique row miss turned into a 4K random read.
-- Knobs: `VLLM_PLE_DISK_CACHE_GB` (0.5), `VLLM_PLE_DISK_CACHE_SLOTS`,
-  `VLLM_PLE_DISK_READERS` (4), `VLLM_PLE_DISK_STATS_SEC` (0 = off),
-  `VLLM_PLE_DISK_CACHE_MAX_TOKENS`.
+- Knobs: `THOR_PLE_DISK_CACHE_GB` (0.5), `THOR_PLE_DISK_CACHE_SLOTS`,
+  `THOR_PLE_DISK_READERS` (4), `THOR_PLE_DISK_STATS_SEC` (0 = off),
+  `THOR_PLE_DISK_CACHE_MAX_TOKENS`.
 - The host CLOCK index is numpy-only (`ple_slot_cache_host.py`) and the mod
   ships a CPU self-test (`tests/test_slot_cache.py`) that checks the read
   planner against direct `pread`, CLOCK pin/evict/rollback, and a full
@@ -186,7 +186,7 @@ FP4-Local recipe needs PIECEWISE for the target (GDN + QSA side-cache breaks),
 so all three draft passes per speculative step ran eagerly. The mod flips the
 draft manager to `FULL_DECODE_ONLY` when the draft attention backend reports
 `UNIFORM_SINGLE_TOKEN_DECODE` or better (ours: UNIFORM_BATCH), gated by
-`VLLM_SPEC_STEP_DRAFT_FULL_CG=1`. Measured: C1 36.2 -> 40.0-40.3 tok/s,
+`THOR_SPEC_STEP_DRAFT_FULL_CG=1`. Measured: C1 36.2 -> 40.0-40.3 tok/s,
 C4 33.2 -> 35.4 tok/s, KV unchanged (514K).
 
 ### Draft head, MTP dense and hyperconnections in 8-bit (mod `qwen4-thor-draft-head`)
@@ -267,7 +267,7 @@ Status as of 2026-11-18 (our pin `d07b7db97`; main HEAD `81a8cb063`):
   A/B it on Thor.
 - #59645/#62936 — top-k exact on candidate overflow (cooperative + persistent),
   **merged 10-20/10-26, in our pin**. Issue #51782 closed 10-26 as completed;
-  `VLLM_QSA_EXACT_TOPK=1` is no longer needed for correctness, only the
+  `THOR_QSA_EXACT_TOPK=1` is no longer needed for correctness, only the
   deterministic kernel remains relevant for greedy determinism (#54521).
 - #56084 / #56102 — exclude SM110 (Thor) from the cooperative_topk cluster
   kernel. #56102 is the 1-line upstream form of our `patch_qsa_topk_sm110.py`

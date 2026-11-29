@@ -19,7 +19,7 @@ uniform one-token batch, so it can be captured as a FULL graph even while the
 target stays PIECEWISE.  That is Mjolnir's draft-decode capture idea and item 1
 of NemoClaw's `qwen4exp-spec-step` overlay (0.33, forum 389198).
 
-Enabled by `VLLM_SPEC_STEP_DRAFT_FULL_CG=1`, and only when the draft attention
+Enabled by `THOR_SPEC_STEP_DRAFT_FULL_CG=1`, and only when the draft attention
 backend reports at least UNIFORM_SINGLE_TOKEN_DECODE support; otherwise the
 stock eager path stays.  Idempotent (THOR_SPEC_STEP sentinel); fails loudly if
 the anchors drift.
@@ -54,7 +54,7 @@ NEW_LOGGER = '''logger = init_logger(__name__)
 # as FULL CUDA graphs even while the target stays PIECEWISE.  Without it the
 # draft passes run eagerly on every speculative step.
 _THOR_DRAFT_FULL_CG = (
-    os.environ.get("VLLM_SPEC_STEP_DRAFT_FULL_CG", "0") == "1"
+    os.environ.get("THOR_SPEC_STEP_DRAFT_FULL_CG", "0") == "1"
 )
 '''
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Mod: qwen4-thor-spec-step — capture MTP draft decode steps as FULL CUDA
-# graphs even when the target model stays PIECEWISE (VLLM_SPEC_STEP_DRAFT_FULL_CG=1).
+# graphs even when the target model stays PIECEWISE (THOR_SPEC_STEP_DRAFT_FULL_CG=1).
 # Idempotent, fails loudly on anchor drift.
 set -euo pipefail
 

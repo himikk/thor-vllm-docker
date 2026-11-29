@@ -86,7 +86,7 @@ Tracked URLs (PRs, forum threads, checkpoints): [`WATCHLIST.md`](WATCHLIST.md).
 | #56322 | Sequence Parallelism for Qwen3.8-Flash-Next | merged 2026-10-12 | — |
 | #52532 | Canonicalize Marlin MoE token order | open | cherry-pick in Dockerfile + `vllm_52532_marlin_canonical_order.patch` |
 | #55122 | persistent_topk: deterministic select | open, active 10-12 | `patches/kernel-det/` + `patch_qsa_det_topk.py` |
-| #59645/#62936 | Top-k exact on candidate overflow (cooperative + persistent) | merged 2026-10-20 / 10-26 | #51782 closed 10-26 as completed; `VLLM_QSA_EXACT_TOPK` no longer needed for correctness |
+| #59645/#62936 | Top-k exact on candidate overflow (cooperative + persistent) | merged 2026-10-20 / 10-26 | #51782 closed 10-26 as completed; `THOR_QSA_EXACT_TOPK` no longer needed for correctness |
 | #54521 | Bug: greedy nondeterminism near indexer_budget (sm121/GB10) | open | same det-kernel stack |
 | #56084/#56102 | Exclude SM110 (Thor) from cooperative_topk / fix dispatch | #56102 **merged 2026-11-03**; #56084 stale | `patch_qsa_topk_sm110.py` now self-skips on next bump |
 | #55394 | RFC: Tile-union QSA sparse attention prefill (−4.7% TTFT GB10) | open RFC | — (waiting) |

@@ -8,7 +8,7 @@ Ported from NemoClaw-Thor's `flashinfer-mxfp8-tactic-sm110` overlay (vLLM 0.33
 Thor's DRAM bandwidth unused; tactic 8 (128x64x128, cluster 2x2x1) streams the
 192 MXFP8 side matrices of FP4-Local at ~250 GB/s.
 
-Enabled only when `VLLM_MXFP8_TACTIC` is set, e.g. "256:8"; larger M keeps the
+Enabled only when `THOR_MXFP8_TACTIC` is set, e.g. "256:8"; larger M keeps the
 stock call.  Every tactic was bit-identical to tactic 0 in the overlay's tests.
 
 Idempotent (THOR_MXFP8_TACTIC sentinel); fails loudly on anchor drift.
@@ -34,7 +34,7 @@ ANCHOR_IMPORT = (
 
 BLOCK = '''
 # [thor] begin: optional CUTLASS MXFP8 tactic pin by M bucket (default off).
-# VLLM_MXFP8_TACTIC="<max_m>:<tactic>[,<max_m>:<tactic>...]", e.g. "256:8".
+# THOR_MXFP8_TACTIC="<max_m>:<tactic>[,<max_m>:<tactic>...]", e.g. "256:8".
 # Kernel choice only: every tactic computes bit-identical output.
 import functools
 import os
@@ -45,12 +45,12 @@ _thor_logger = init_logger(__name__)
 _THOR_MXFP8_TACTICS = sorted(
     (int(m), int(t))
     for m, t in (
-        b.split(":") for b in os.environ.get("VLLM_MXFP8_TACTIC", "").split(",") if b
+        b.split(":") for b in os.environ.get("THOR_MXFP8_TACTIC", "").split(",") if b
     )
 )
 if _THOR_MXFP8_TACTICS:
     _thor_logger.info(
-        "[thor] MXFP8 CUTLASS tactic pins (VLLM_MXFP8_TACTIC): %s; larger M stock",
+        "[thor] MXFP8 CUTLASS tactic pins (THOR_MXFP8_TACTIC): %s; larger M stock",
         ", ".join(f"M<={m} -> tactic {t}" for m, t in _THOR_MXFP8_TACTICS),
     )
 

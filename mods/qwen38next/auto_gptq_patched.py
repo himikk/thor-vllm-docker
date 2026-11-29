@@ -479,7 +479,7 @@ class AutoGPTQMoEMethod(FusedMoEMethodBase):
             allow_tile_padding=True,
         )
 
-        _force = os.environ.get("VLLM_MOE_WNA16_FORCE_BACKEND")
+        _force = os.environ.get("THOR_MOE_WNA16_FORCE_BACKEND")
         if _force:
             from vllm.model_executor.layers.fused_moe.experts.marlin_moe import (
                 BatchedMarlinExperts,

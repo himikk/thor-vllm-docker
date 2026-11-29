@@ -7,8 +7,8 @@ half of NemoClaw-Thor's `qwen4exp-ple-disk` overlay (vLLM 0.33,
 `ple_disk_cache.py`) onto the 0.34 upstream `Qwen4ExpPLEDiskOffloadEmbedding`
 staging API.  The NumPy-only parts live in `ple_slot_cache_host.py`.
 
-Enabled with ``VLLM_PLE_DISK_CACHE_GB=<GiB>`` (or
-``VLLM_PLE_DISK_CACHE_SLOTS``); ``Qwen4ExpNGramEmbedding.__init__`` selects
+Enabled with ``THOR_PLE_DISK_CACHE_GB=<GiB>`` (or
+``THOR_PLE_DISK_CACHE_SLOTS``); ``Qwen4ExpNGramEmbedding.__init__`` selects
 this class only when one of them is set, so the uncached path stays stock.
 
 - The GPU holds a pool of ``slots`` table rows in stored form (packed NVFP4
@@ -28,8 +28,8 @@ this class only when one of them is set, so the uncached path stays stock.
   page-aligned, sorted, merged ``pread`` ranges: one non-blocking pass
   (``RWF_NOWAIT``) on the calling thread takes what the page cache holds;
   the reads that must wait for the disk run on up to
-  ``VLLM_PLE_DISK_READERS`` threads.
-- Prefill chunks (more than ``VLLM_PLE_DISK_CACHE_MAX_TOKENS`` tokens) skip
+  ``THOR_PLE_DISK_READERS`` threads.
+- Prefill chunks (more than ``THOR_PLE_DISK_CACHE_MAX_TOKENS`` tokens) skip
   the pool and use upstream's staging: their rows are cold, so a pool fill
   buys nothing and its scattered reads are an order of magnitude slower than
   upstream's dedup + ``fadvise``/``pread`` loop on a cold table.
