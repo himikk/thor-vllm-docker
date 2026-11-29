@@ -60,12 +60,16 @@ The edit lives **in the blob behind the `config.json` symlink**
 
 The RadixArk NVFP4 snapshot is still stock (2048 / 4).
 
-## Current FP4-Local recipe and results (2026-11-19)
+## Current FP4-Local recipe and results (2026-11-29)
 
 `recipes/qwen38next-fp4-local.yaml` on `vllm-thor:latest`
-(vLLM 0.34.0rc1.dev595+gd07b7db97, FlashInfer 0.7.4), container `vllm-thor`,
-port 8001.  Mods: `qwen4-thor-cutedsl`, `qwen4-thor-mxfp8-tactic`,
-`qwen4-thor-ple-cache`, `qwen4-thor-spec-step`, `qwen4-thor-draft-head`.
+(vLLM v0.34.1rc0 `f2f9edca`, reports as 0.34.1rc1.dev0+gf2f9edcac, FlashInfer
+0.7.4), container `vllm-thor`, port 8001.  Mods: `qwen4-thor-cutedsl`,
+`qwen4-thor-mxfp8-tactic`, `qwen4-thor-ple-cache`, `qwen4-thor-spec-step`,
+`qwen4-thor-draft-head`.  The screened target lm_head is on
+(`QWEN4EXP_LM_HEAD_SCREENED=1`, mutually exclusive with
+`QWEN4EXP_LM_HEAD_MXFP8`), and every knob our mods add is `THOR_*`: vLLM
+0.34.1 warns once per unknown `VLLM_*` variable at startup.
 
 Model settings: NVFP4 routed experts + MXFP8 side layers + NVFP4 PLE from the
 official `nvidia/Qwen3.8-Flash-Next-FP4-Local` linked view, `--engram-config
@@ -74,10 +78,12 @@ cudagraphs, `--max-num-seqs 6`, 262144 context, `--performance-mode throughput`,
 `--optimization-level 3`, `--async-scheduling`, `--gdn-prefill-backend cutedsl`,
 `-cc.cudagraph_num_of_warmups=5`, capture sizes 1-24.
 
-Memory: `gpu_memory_utilization 0.82` and the KV pool pinned with
+Memory: `gpu_memory_utilization 0.80` and the KV pool pinned with
 `--kv-cache-memory-bytes 9663676416` (9 GiB = 329,041 BF16 tokens, 1.26x the
-single-request limit), so vLLM leaves the rest of the UMA pool alone: ~109 GiB
-used, ~17 GiB free for the host and the checkpoint page cache.  `prep` drops the
+single-request limit), so vLLM leaves the rest of the UMA pool alone.  0.82
+would need 100.7 GiB free at startup, which the host no longer has once the
+other containers and an editor session are up; the pinned pool keeps the
+decode capacity identical.  `prep` drops the
 page cache first (`sudo -n sysctl -w vm.drop_caches=3`): vLLM refuses to start
 when free memory at startup is below `gpu_memory_utilization`, and on UMA the
 page cache of the previous run counts against it.
@@ -93,11 +99,36 @@ Decode progression, single sequence, 256-token completions (`c1_256`):
 | + `qwen4-thor-spec-step` (draft decode in FULL graphs) | 40.0-40.3 |
 | + `qwen4-thor-draft-head` (8-bit heads, HC, MTP dense, vocab) | **44.2-48.9** |
 
-Throughput at parallelism, `llama-benchy --depth 0 4096 8192 --concurrency 1 2 4
---tg 256 --latency-mode generation --enable-prefix-caching` (BF16 KV, `seqs: 6`,
-9 GiB pool): c1 41.8 / c2 57.3 / **c4 90.3 (peak 124.7)** tok/s at depth 0,
-43.4 / 62.1 / 85.9 at 4096, 37.1 / 60.5 / 83.3 at 8192; prefill pp2048
-1.8-2.2K tok/s.  Reproduce with the same command against
+0.34.1rc0 results against the 0.34.0 numbers of 2026-11-19:
+
+| metric | 0.34.0 | 0.34.1rc0 |
+|---|---|---|
+| c1_256, greedy | 44.2-48.9 | **64.8-64.9** |
+| llama-benchy tg256 d0, c1/c2/c4 | 41.8 / 57.3 / 90.3 (peak 124.7) | 42.8 / 61.1 / 88.6 (peak 118.3) |
+| llama-benchy tg256 d4096 | 43.4 / 62.1 / 85.9 | 38.6 / 56.2 / 84.4 |
+| llama-benchy tg256 d8192 | 37.1 / 60.5 / 83.3 | 37.7 / 53.3 / 86.4 |
+| cold prefill | ~2.69K tok/s | 2.65-3.09K tok/s |
+| Tool Eval, 3 trials | — | **93.3 +/- 0.6** (128.7 +/- 1.2 of 138) |
+
+What moved C1 by ~+32%: #69065 (fused CUDA MTP decode for 16-bit recurrent
+state, the reason we took the rc), 0.34.1's auto-enabled breakable CUDA graph,
+and the screened target head.  benchy's tg256 c1 mean is 42.8 with a 64.3
+peak: it samples and averages over runs, while the greedy 256-token probe is
+steady at 64.8-64.9, i.e. the peak cell.  c4/d4096 stay within run-to-run
+spread of 0.34.0.
+
+Tool Eval (`uvx git+https://github.com/SeraphimSerapis/tool-eval-bench.git
+--base-url http://127.0.0.1:8001 --trials 3`, 69 scenarios, 97 in hard mode
+off): 59 pass / 10 partial / 0 fail per trial, pass@3 88.4%, pass^3 84.1%
+(4.3pp gap), only three unstable scenarios (TC-40, TC-50, TC-68, each 1 point
+between pass and partial).  Repeatability is good on this checkpoint, unlike
+the earlier low runs that were blamed on answer instability.
+
+Historical throughput at parallelism on 0.34.0 (`llama-benchy --depth 0 4096
+8192 --concurrency 1 2 4 --tg 256 --latency-mode generation
+--enable-prefix-caching`): c1 41.8 / c2 57.3 / **c4 90.3 (peak 124.7)** tok/s
+at depth 0, 43.4 / 62.1 / 85.9 at 4096, 37.1 / 60.5 / 83.3 at 8192; prefill
+pp2048 1.8-2.2K tok/s.  Reproduce with the same command against
 `http://127.0.0.1:8001/v1`, model name `qwen3.8-flash-next`.
 
 Not taken, with the reason (all measured, not assumed):
