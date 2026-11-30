@@ -68,9 +68,9 @@ extra_args:
   - --mamba-ssm-cache-dtype bfloat16
   - "--engram-config '{\"disk_offload\":true}'"
   - -cc.cudagraph_num_of_warmups=5
-  # Cap the KV pool explicitly: 9 GiB ~ 329K BF16 tokens is 1.26x the
+  # Cap the KV pool explicitly: 10 GiB ~ 366K BF16 tokens is 1.39x the
   # 262144-token request limit; everything above it stays free for the host.
-  - --kv-cache-memory-bytes 9663676416
+  - --kv-cache-memory-bytes 10737418240
   - -cc.cudagraph_capture_sizes=[1,2,3,4,5,6,7,8,12,16,20,24]
 prep:
   # Drop the page cache first: vLLM refuses to start when the free device
