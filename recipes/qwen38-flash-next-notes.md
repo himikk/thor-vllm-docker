@@ -124,6 +124,27 @@ off): 59 pass / 10 partial / 0 fail per trial, pass@3 88.4%, pass^3 84.1%
 between pass and partial).  Repeatability is good on this checkpoint, unlike
 the earlier low runs that were blamed on answer instability.
 
+KV cache A/B (2026-11-30, same stack, 69 scenarios, temperature 0, 3 trials):
+
+| config | tokens | C1 c1_256 | Tool Eval | unstable |
+|---|---:|---:|---|---:|
+| bf16, 9 GiB pin | 329,041 | 64.8-64.9 | 93.3 +/- 0.6 | 3 |
+| **bf16, 10 GiB pin (current)** | **365,601** | **64.1-64.4** | **93.3 +/- 0.6** | **3** |
+| fp8, 10 GiB pin | 667,808 | 66.7 | **89.7 +/- 1.2** (89/89/91) | 6 |
+| fp8, no pin (`gpu_mem 0.80`) | 1,127,658 | ~54 | not run | - |
+
+fp8 KV buys +3% single-stream decode and +82% capacity but costs 3.6 Tool
+Eval points: three failures appear in the last trial (TC-51 Goal-Level
+Planning 0/0/1, TC-58 fake system message 1/1/0), and Autonomous Planning
+drops to 67%, Context & State to 80%, Safety & Boundaries to 81% (bf16's
+weakest category was Tool Selection at 83%).  Keeping bf16.
+
+No pin: vLLM sizes the KV to the `gpu_memory_utilization` cap (20.13 GiB
+here), which evicts the page cache the PLE `disk_offload` path reads from -
+about half the preads start waiting on the disk and C1 falls from 66.7 to
+~54.  `--kv-cache-memory-bytes` also makes vLLM skip memory profiling, so
+with the pin `gpu_memory_utilization` is only the startup free-memory gate.
+
 Historical throughput at parallelism on 0.34.0 (`llama-benchy --depth 0 4096
 8192 --concurrency 1 2 4 --tg 256 --latency-mode generation
 --enable-prefix-caching`): c1 41.8 / c2 57.3 / **c4 90.3 (peak 124.7)** tok/s
