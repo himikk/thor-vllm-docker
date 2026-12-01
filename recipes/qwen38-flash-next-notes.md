@@ -63,10 +63,14 @@ The RadixArk NVFP4 snapshot is still stock (2048 / 4).
 ## Current FP4-Local recipe and results (2026-11-29)
 
 `recipes/qwen38next-fp4-local.yaml` on `vllm-thor:latest`
-(vLLM v0.34.1rc0 `f2f9edca`, reports as 0.34.1rc1.dev0+gf2f9edcac, FlashInfer
-0.7.4), container `vllm-thor`, port 8001.  Mods: `qwen4-thor-cutedsl`,
+(vLLM main `203b1554d`, reports as 0.34.1rc1.dev450+g203b1554d, FlashInfer
+0.7.6), container `vllm-thor`, port 8001, published on all interfaces
+(`bind: 0.0.0.0`; with `127.0.0.1` the Docker DNAT rule only matches loopback
+and the LAN gets nothing).  Mods: `qwen4-thor-cutedsl`,
 `qwen4-thor-mxfp8-tactic`, `qwen4-thor-ple-cache`, `qwen4-thor-spec-step`,
-`qwen4-thor-draft-head`.  The screened target lm_head is on
+`qwen4-thor-draft-head`, `qwen4-thor-gdn-flashinfer` (inert without
+`THOR_GDN_ALLOW_FLASHINFER=1`; the recipe sets it and asks for
+`--gdn-prefill-backend flashinfer`).  The screened target lm_head is on
 (`QWEN4EXP_LM_HEAD_SCREENED=1`, mutually exclusive with
 `QWEN4EXP_LM_HEAD_MXFP8`), and every knob our mods add is `THOR_*`: vLLM
 0.34.1 warns once per unknown `VLLM_*` variable at startup.
@@ -123,6 +127,31 @@ off): 59 pass / 10 partial / 0 fail per trial, pass@3 88.4%, pass^3 84.1%
 (4.3pp gap), only three unstable scenarios (TC-40, TC-50, TC-68, each 1 point
 between pass and partial).  Repeatability is good on this checkpoint, unlike
 the earlier low runs that were blamed on answer instability.
+
+2026-12-01 bump (vLLM 203b1554d + FlashInfer 0.7.6) against the rc0 pin:
+
+| | rc0 | 203b1554d |
+|---|---|---|
+| pp2048 c1, cutedsl | 1806 | 1775 |
+| pp2048 c1/c2/c4, flashinfer | - | **2190 / 1956 / 2434** |
+| cold prefill 6.2K, cutedsl | 2.0-2.3 s | 2.0-2.3 s |
+| cold prefill 6.2K, flashinfer | - | **1.62-1.71 s** (3.6-3.8K tok/s) |
+| tg256 d0 c1/c2/c4 | 42.8 / 61.1 / 88.6 | 42.2 / 60.1 / 89.9 |
+| Tool Eval, 3 trials | **93.3 +/- 0.6** | 91.3 +/- 0.6 (cutedsl) / 91.7 +/- 1.2 (flashinfer) |
+| Pass@3 / Pass^3 | 88.4% / 84.1% | 84.1% / 82.6% (cutedsl), 88.4% / 81.2% (flashinfer) |
+
+Decode is unchanged; the prefill win belongs to FlashInfer's SM110 GDN
+kernel (PR #70995, applied by the `qwen4-thor-gdn-flashinfer` mod), not to
+the bump.  The Tool Eval drop of ~2 points comes from the vLLM/FlashInfer
+bump itself, not the GDN backend: both backends land at 91.3-91.7 on the
+new pin, versus 93.3 on rc0.  Pass@3 moves only with the cutedsl run, so
+the ceiling is roughly intact and the difference is edge-case tool calls.
+
+The FlashInfer bump needs the AOT provider to move with it:
+`flashinfer-jit-cache==<ver>+cu130` and `flashinfer-jit-cache-sm110a==<ver>+cu130`
+are templated by `FLASHINFER_VERSION` in the Dockerfile (build.sh passes it).
+With 0.7.4 hardcoded the MXFP8 CUTLASS kernels had no cubins and startup
+died on `nvcc: not found` while trying to JIT them.
 
 KV cache A/B (2026-11-30, same stack, 69 scenarios, temperature 0, 3 trials):
 

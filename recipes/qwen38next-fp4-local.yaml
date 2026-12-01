@@ -24,7 +24,7 @@ served_model_name: qwen3.8-flash-next
 mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic, qwen4-thor-ple-cache, qwen4-thor-spec-step, qwen4-thor-draft-head, qwen4-thor-gdn-flashinfer]
 
 port: 8001
-bind: 127.0.0.1
+bind: 0.0.0.0
 ctx: 262144
 seqs: 6
 # 0.82 needs 100.7 GiB free at startup; 0.80 needs 98.2 and the KV pool is
