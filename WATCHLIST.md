@@ -5,7 +5,7 @@ place. Context and status commentary live in the root `README.md`
 (Upstream Tracking) and `recipes/qwen38-flash-next-notes.md`. Update the
 "as of" dates when you re-check.
 
-Last full sweep: **2026-12-01** (main HEAD `c0fb53e63`).  We pin the tag
+Last full sweep: **2026-12-01 17:00 UTC** (main HEAD `02e6ff8bf`).  We pin the tag
 `v0.34.1rc0` (`f2f9edca`, 2026-11-24) since 2026-11-28 and serve it since 11-29.
 
 ## vLLM repo (vllm-project/vllm)
@@ -58,7 +58,9 @@ Last full sweep: **2026-12-01** (main HEAD `c0fb53e63`).  We pin the tag
 | #70303 D-Cut predecessor surprise in the online acceptance estimator | https://github.com/vllm-project/vllm/pull/70303 |
 | #70439 barrier in the in-place MTP draft-input shift kernels (MTP correctness) | https://github.com/vllm-project/vllm/pull/70439 |
 | #70995 FlashInfer GDN prefill on SM110 (`--gdn-prefill-backend flashinfer`; needs FlashInfer 0.7.6 via #70075) | https://github.com/vllm-project/vllm/pull/70995 |
-| #70886 poll AsyncOutput's copy event on Jetson Thor (blocking event delivers each streamed token a decode step late) | https://github.com/vllm-project/vllm/pull/70886 |
+| #70886 poll AsyncOutput's copy event on Jetson Thor (blocking event delivers each streamed token a decode step late; TTFT 179 -> 112 ms with torch 2.16) | https://github.com/vllm-project/vllm/pull/70886 |
+| #71075 slice spec-prefix mixed GDN batches for the fused MTP decode (+11.7%/+4.1% mixed-batch throughput on Qwen3.8-Flash-Next-FP8 TP4 + MTP-3, GDN layers 1.23-1.25x) | https://github.com/vllm-project/vllm/pull/71075 |
+| #71026 Qwen3.8-27B (qwen3_5, hybrid GDN) greedy decode emits constant repeated garbage (other model, same family - watch for a hybrid-GDN determinism root cause) | https://github.com/vllm-project/vllm/issues/71026 |
 | #70730 FP4-Local + MTP + 2 requests segfaults in cudaGraphLaunch (sm120, b12x MoE, 0.34.0; one request works, no-MTP works) | https://github.com/vllm-project/vllm/issues/70730 |
 | #68711 RFC: top-level `--lm-head-config` for draft + verify lm_head | https://github.com/vllm-project/vllm/pull/68711 |
 | #68440 fold the PLE short-conv state into a GDN KV cache group (>99% padded blocks) | https://github.com/vllm-project/vllm/pull/68440 |
@@ -179,7 +181,7 @@ GPU die is GB20B; Thor's die is GB10B — see meson `cuda.py` history.)
 | [389731](https://forums.developer.nvidia.com/t/qwen3-8-flash-next-at-101-tok-s-on-one-dgx-spark-with-image-input-hibana-fast-docker-compose/389731) | **Hibana fast on one Spark: 101 tok/s prose / 133 code, 253 tok/s at 4 requests — 2.2x the NVFP4+MTP vLLM recipe**; Cornell's Hibana engine via docker compose, image input added; still the most active thread (44 posts, 11-25 v1.0.0 upgrade at 79.8 / 123.7 / 157.5 tok/s). Non-vLLM, binaries GB10-only | GB10 |
 | [389832](https://forums.developer.nvidia.com/t/99-tok-s-native-windows-arm64-inference-on-rtx-spark-qwen3-8-flash-next-fp4-recipe/389832) | ~99 tok/s FP4 inference on Windows ARM64 (RTX Spark), native build — another non-vLLM datapoint for the same silicon class | GB10 |
 | [389794](https://forums.developer.nvidia.com/t/first-successful-basalt-qwen3-8-flash-next-moe-run-on-dgx-spark-24-576-experts-fully/389794) | First Basalt + Qwen3.8-Flash-Next (MoE) run on one Spark, 24,576 experts; 11-24 second field report from a Gigabyte AI TOP ATOM (128 GB UMA) | GB10 |
-| [390495](https://forums.developer.nvidia.com/t/some-help-with-qwen38-flash-next-infernix-ignoring-tools-skills-and-not-playing-ball-with-hermes/390495) | Qwen3.8-Flash-Next on Infernix ignores skills/tools and "yolo's it", while an OpenAI cloud model behaves (speed-optimized Spark build; quality warning for aggressively cut builds) | GB10 |
+| [390495](https://forums.developer.nvidia.com/t/some-help-with-qwen38-flash-next-infernix-ignoring-tools-skills-and-not-playing-ball-with-hermes/390495) | Qwen3.8-Flash-Next on Infernix ignores skills/tools and "yolo's it", while an OpenAI cloud model behaves; 12-01 follow-up: `qwen3.8 flash nvfp4` in TensorFold "doing similar things and overall feeling dumb" — quality warning for aggressively cut builds | GB10 |
 | [390490](https://forums.developer.nvidia.com/t/introducing-flux-engine-v1-0-3-native-rust-blackwell-cuda-ptx-inference-engine-atlas/390490) | Flux Engine v1.0.3, native Rust + Blackwell CUDA/PTX (non-vLLM datapoint) | GB10 |
 | [389643](https://forums.developer.nvidia.com/t/emerald-basalt-llm-engine-prebuilt-for-the-rtx-spark-n1x-windows-on-arm-compute-capability/389643) | Emerald/Basalt prebuilt for the RTX Spark N1X (Windows on Arm) | GB10 |
 | [389745](https://forums.developer.nvidia.com/t/inkling-2-mini/389745) | Inkling 2 Mini on Spark/Thor, active 11-21..11-28 (parallel to 389783 / 390192) | GB10/Thor |
