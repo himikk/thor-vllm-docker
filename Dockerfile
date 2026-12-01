@@ -836,12 +836,14 @@ RUN --mount=type=bind,from=pytorch-export,target=/w/pt \
 # flashinfer 0.7.0's python wheel no longer ships the JIT-built ops; without a
 # jit-cache provider vLLM compiles them at startup, which needs nvcc — absent
 # from this runtime image. Install the prebuilt sm110a provider (~120 MiB
-# download) so sampling/MoE/etc. are AOT. Version must match REFS[flashinfer].
+# download) so sampling/MoE/etc. are AOT. Version must match REFS[flashinfer];
+# build.sh passes it in, so a FlashInfer bump cannot leave a stale provider.
+ARG FLASHINFER_VERSION=0.7.6
 RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
     uv pip install --no-deps --index-url https://flashinfer.ai/whl/cu130 \
-        "flashinfer-jit-cache==0.7.4+cu130" && \
+        "flashinfer-jit-cache==${FLASHINFER_VERSION}+cu130" && \
     uv pip install --no-deps --index-url https://flashinfer.ai/whl/cu130 \
-        "flashinfer-jit-cache-sm110a==0.7.4+cu130" && \
+        "flashinfer-jit-cache-sm110a==${FLASHINFER_VERSION}+cu130" && \
     python3 -c "from flashinfer.jit.env import has_flashinfer_jit_cache, FLASHINFER_AOT_PROVIDERS; \
         print('jit-cache:', has_flashinfer_jit_cache(), [p.provider_id for p in FLASHINFER_AOT_PROVIDERS])"
 

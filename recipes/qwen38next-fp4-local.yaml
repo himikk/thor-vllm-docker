@@ -21,7 +21,7 @@ model_path: linked/fn-fp4-local
 image: vllm-thor:latest
 container: vllm-thor
 served_model_name: qwen3.8-flash-next
-mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic, qwen4-thor-ple-cache, qwen4-thor-spec-step, qwen4-thor-draft-head]
+mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic, qwen4-thor-ple-cache, qwen4-thor-spec-step, qwen4-thor-draft-head, qwen4-thor-gdn-flashinfer]
 
 port: 8001
 bind: 127.0.0.1
@@ -43,6 +43,7 @@ env:
   THOR_PLE_DISK_STATS_SEC: "60"
   # Draft decode steps in FULL CUDA graphs (target stays PIECEWISE).
   THOR_SPEC_STEP_DRAFT_FULL_CG: "1"
+  THOR_GDN_ALLOW_FLASHINFER: "1"
   # qwen4-thor-draft-head: online 8-bit for the BF16 dense parts (the PLE and
   # MoE weights stay as the checkpoint has them).
   QWEN4EXP_FP8_FORMAT: "fp8_per_block"
@@ -62,7 +63,10 @@ extra_args:
   - --performance-mode throughput
   - --optimization-level 3
   - --async-scheduling
-  - --gdn-prefill-backend cutedsl
+  # GDN prefill: cutedsl = vLLM's CuteDSL kernel (no env needed). The
+  # FlashInfer SM110 kernel (FlashInfer 0.7.6) is the A/B alternative: set
+  # THOR_GDN_ALLOW_FLASHINFER=1 and switch this value to flashinfer.
+  - --gdn-prefill-backend flashinfer
   - --kv-cache-dtype bfloat16
   - --mamba-cache-dtype bfloat16
   - --mamba-ssm-cache-dtype bfloat16

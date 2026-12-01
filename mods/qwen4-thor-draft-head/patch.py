@@ -36,9 +36,9 @@ SENTINEL = "THOR_DRAFT_HEAD"
 
 # pristine 0.34 content -> replacement, per target file.
 REPLACED = {
-    "model.py": "061df19d5f34df5d26ebfb814be0c6935c261ea8d74e3550fc7f61b5f5acaf89",
+    "model.py": "2260e898d1960a8f71bc30d0a810ac3bdedb23bab478d89a21fc5e9e2e61526a",
     "mtp.py": "d29879708c043ac9fbd57fbd2b339795082988cb60de52b36267705b6a32c53f",
-    "hyperconnection.py": "c48dad2f0cbc2c0e982379d93fe195a3c0446a6a340a85e08c4f68a9d21f3909",
+    "hyperconnection.py": "7ec1ba499fc11eaceb630ea2edbf04fb0ba8ea9152c699b31355dd18d29b9ee7",
 }
 # new modules, installed next to the model files.
 ADDED = ["draft_head.py", "screened_head.py", "hc_fp8.py"]
