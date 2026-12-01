@@ -5,7 +5,7 @@ place. Context and status commentary live in the root `README.md`
 (Upstream Tracking) and `recipes/qwen38-flash-next-notes.md`. Update the
 "as of" dates when you re-check.
 
-Last full sweep: **2026-11-29** (main HEAD `6d779a4ff`).  We pin the tag
+Last full sweep: **2026-12-01** (main HEAD `c0fb53e63`).  We pin the tag
 `v0.34.1rc0` (`f2f9edca`, 2026-11-24) since 2026-11-28 and serve it since 11-29.
 
 ## vLLM repo (vllm-project/vllm)
@@ -57,6 +57,9 @@ Last full sweep: **2026-11-29** (main HEAD `6d779a4ff`).  We pin the tag
 | #70183/#70182 hybrid block sized by the larger drafter page, not the lcm (our 832/848) | https://github.com/vllm-project/vllm/pull/70183 |
 | #70303 D-Cut predecessor surprise in the online acceptance estimator | https://github.com/vllm-project/vllm/pull/70303 |
 | #70439 barrier in the in-place MTP draft-input shift kernels (MTP correctness) | https://github.com/vllm-project/vllm/pull/70439 |
+| #70995 FlashInfer GDN prefill on SM110 (`--gdn-prefill-backend flashinfer`; needs FlashInfer 0.7.6 via #70075) | https://github.com/vllm-project/vllm/pull/70995 |
+| #70886 poll AsyncOutput's copy event on Jetson Thor (blocking event delivers each streamed token a decode step late) | https://github.com/vllm-project/vllm/pull/70886 |
+| #70730 FP4-Local + MTP + 2 requests segfaults in cudaGraphLaunch (sm120, b12x MoE, 0.34.0; one request works, no-MTP works) | https://github.com/vllm-project/vllm/issues/70730 |
 | #68711 RFC: top-level `--lm-head-config` for draft + verify lm_head | https://github.com/vllm-project/vllm/pull/68711 |
 | #68440 fold the PLE short-conv state into a GDN KV cache group (>99% padded blocks) | https://github.com/vllm-project/vllm/pull/68440 |
 
@@ -137,6 +140,7 @@ flashinfer#4670 (SM110 MoE cluster shapes its dispatch rejects) is still open.
 | #59209 HiSparse for QSA | 2026-11-19 | https://github.com/vllm-project/vllm/pull/59209 |
 | #68684 share FP8 PLE tables over NVLink and RDMA | 2026-11-23 | https://github.com/vllm-project/vllm/pull/68684 |
 | #70349 FP8 Q for QSA attention under an FP8 KV cache (only relevant if we ever go FP8 KV) | 2026-11-28 | https://github.com/vllm-project/vllm/pull/70349 |
+| #58449 fused draft metadata updates for the QSA side cache (removes the "rebuilding attention metadata eagerly" draft path; win only after a bump past f2f9edca) | 2026-11-30 | https://github.com/vllm-project/vllm/pull/58449 |
 | #69065 GDN fused CUDA MTP decode for 16-bit state (up to +5.3% decode on Qwen3.8-Flash-Next) | 2026-11-21 | https://github.com/vllm-project/vllm/pull/69065 |
 | #64163 sorted fused-MoE path on integrated GPUs (UMA; Triton path only, not our CuTeDSL MoE) | 2026-11-24 | https://github.com/vllm-project/vllm/pull/64163 |
 | #62847 stage CPU-offloaded PLE rows when UVA is unavailable (cpu_offload, not our disk_offload) | 2026-11-25 | https://github.com/vllm-project/vllm/pull/62847 |
@@ -172,9 +176,12 @@ GPU die is GB20B; Thor's die is GB10B — see meson `cuda.py` history.)
 | [389216](https://forums.developer.nvidia.com/t/mjolnir-a-community-open-project-for-llm-serving-on-jetson-thor-1-21x-decode-kernel-fp6-kv-mtp-6-68-decode/389216) | **Mjolnir**: sm_110 CuTe DSL decode kernel, 6-bit e2m3 KV, vLLM backend, MTP=6; vLLM 0.34.0 patch set landed 11-17 (CuTeDSL MoE gate, QSA `MJOLNIR_ATTN_QSA`, FA4 hd256 1CTA) | **Thor** ✅ |
 | [390192](https://forums.developer.nvidia.com/t/mjolnir-2026-11-25-inkling-2-mini-on-jetson-thor-41-tok-s-decode-131k-ctx-26-vs-stock-vllm/390192) | Mjolnir release 2026.11.25: Inkling-2-Mini on Thor, ~41 tok/s @131K (+26% vs stock), built on a **vLLM 0.35.0rc0 nightly ported to sm_110** (22 vLLM + 2 FlashInfer patches) | **Thor** ✅ |
 | [389783](https://forums.developer.nvidia.com/t/inkling-2-mini-on-jetson-agx-thor-with-vllm-50-53-tok-s-524k-context-recipe/389783) | Inkling-2-Mini on Thor with vLLM: 50-53 tok/s with DSpark, 3.6K tok/s prefill, 524k context; upstream #69167 (SM110 kernel build) + #69169 (Thor recipe) | **Thor** ✅ |
-| [389731](https://forums.developer.nvidia.com/t/qwen3-8-flash-next-at-101-tok-s-on-one-dgx-spark-with-image-input-hibana-fast-docker-compose/389731) | **Hibana fast on one Spark: 101 tok/s prose / 133 code, 253 tok/s at 4 requests — 2.2x the NVFP4+MTP vLLM recipe**; Cornell's Hibana engine via docker compose, image input added; still active (36 posts, v1.0.0 upgrade reported at 79.8 / 123.7 / 157.5 tok/s by another user). Non-vLLM, binaries GB10-only | GB10 |
+| [389731](https://forums.developer.nvidia.com/t/qwen3-8-flash-next-at-101-tok-s-on-one-dgx-spark-with-image-input-hibana-fast-docker-compose/389731) | **Hibana fast on one Spark: 101 tok/s prose / 133 code, 253 tok/s at 4 requests — 2.2x the NVFP4+MTP vLLM recipe**; Cornell's Hibana engine via docker compose, image input added; still the most active thread (44 posts, 11-25 v1.0.0 upgrade at 79.8 / 123.7 / 157.5 tok/s). Non-vLLM, binaries GB10-only | GB10 |
 | [389832](https://forums.developer.nvidia.com/t/99-tok-s-native-windows-arm64-inference-on-rtx-spark-qwen3-8-flash-next-fp4-recipe/389832) | ~99 tok/s FP4 inference on Windows ARM64 (RTX Spark), native build — another non-vLLM datapoint for the same silicon class | GB10 |
-| [389794](https://forums.developer.nvidia.com/t/first-successful-basalt-qwen3-8-flash-next-moe-run-on-dgx-spark-24-576-experts-fully/389794) | First Basalt + Qwen3.8-Flash-Next (MoE) run on one Spark, 24,576 experts | GB10 |
+| [389794](https://forums.developer.nvidia.com/t/first-successful-basalt-qwen3-8-flash-next-moe-run-on-dgx-spark-24-576-experts-fully/389794) | First Basalt + Qwen3.8-Flash-Next (MoE) run on one Spark, 24,576 experts; 11-24 second field report from a Gigabyte AI TOP ATOM (128 GB UMA) | GB10 |
+| [390495](https://forums.developer.nvidia.com/t/some-help-with-qwen38-flash-next-infernix-ignoring-tools-skills-and-not-playing-ball-with-hermes/390495) | Qwen3.8-Flash-Next on Infernix ignores skills/tools and "yolo's it", while an OpenAI cloud model behaves (speed-optimized Spark build; quality warning for aggressively cut builds) | GB10 |
+| [390490](https://forums.developer.nvidia.com/t/introducing-flux-engine-v1-0-3-native-rust-blackwell-cuda-ptx-inference-engine-atlas/390490) | Flux Engine v1.0.3, native Rust + Blackwell CUDA/PTX (non-vLLM datapoint) | GB10 |
+| [389643](https://forums.developer.nvidia.com/t/emerald-basalt-llm-engine-prebuilt-for-the-rtx-spark-n1x-windows-on-arm-compute-capability/389643) | Emerald/Basalt prebuilt for the RTX Spark N1X (Windows on Arm) | GB10 |
 | [389745](https://forums.developer.nvidia.com/t/inkling-2-mini/389745) | Inkling 2 Mini on Spark/Thor, active 11-21..11-28 (parallel to 389783 / 390192) | GB10/Thor |
 | [389555](https://forums.developer.nvidia.com/t/gb10-copying-a-private-mmap-to-the-gpu-doubles-host-memory/389555) | **Copying a `MAP_PRIVATE` safetensors mmap to the GPU doubles host memory** on UMA (every touched page becomes private anon and stays while the mapping is open); pairs with PR #67097 | GB10/Thor (UMA) |
 | [388605](https://forums.developer.nvidia.com/t/dgx-spark-recurring-xid-13-fecs-ucode-fatal-error-system-freeze-correlates-with-electron-app/388605) | GB10: recurring Xid 13 freeze correlated with an Electron GPU app; 12 days stable after closing Abacus (Nov 5–18) | GB10 (operational) |
