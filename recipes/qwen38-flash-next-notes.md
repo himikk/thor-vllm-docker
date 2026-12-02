@@ -153,6 +153,32 @@ are templated by `FLASHINFER_VERSION` in the Dockerfile (build.sh passes it).
 With 0.7.4 hardcoded the MXFP8 CUTLASS kernels had no cubins and startup
 died on `nvcc: not found` while trying to JIT them.
 
+Determinism (2026-12-02, greedy `temperature: 0`, vLLM 203b1554d +
+FlashInfer 0.7.6, `THOR_QSA_DET_TOPK=1` loaded as `QSADET active`):
+
+- **c1 is bit-identical after warm-up.** 4/4 repeats of a 16K-token prompt
+  match byte for byte; 5/5 `chat/completions` calls with a tool schema match
+  in `name` + `arguments` (only the server-assigned tool-call `id`, a fresh
+  UUID, differs).
+- **c4 is not deterministic.** The same prompt sent alone and then among
+  three other requests gives different text, and two batched runs of the same
+  four requests differ from each other even after both batch shapes have run
+  once. Batch composition / reduction order changes the sampled tokens, not
+  a one-off warm-up effect.
+- The **first call of a shape that has never run** (a new prefill length or a
+  new batch size) also differs from later calls; that part is JIT and CUDA
+  graph warmup, not noise.
+- The deterministic QSA top-k kernel (`THOR_QSA_DET_TOPK=1`) does **not**
+  remove the c4 behaviour. It costs nothing measurable: cold prefill
+  1.66-1.75 s per 6.2K tokens (3.5-3.7K tok/s) and C1 55.9-59.5 tok/s, the
+  same as with the stock kernel.
+
+Not isolated yet (each is one restart): MTP verify steps (`mtp: 0`), CUDA
+graph replay (eager / `cudagraph_mode none`), and the CuTeDSL MoE reduction
+order (MARLIN alternative). Until then, treat multi-request servers as
+non-reproducible: two identical concurrent workloads can word the same
+answer differently.
+
 KV cache A/B (2026-11-30, same stack, 69 scenarios, temperature 0, 3 trials):
 
 | config | tokens | C1 c1_256 | Tool Eval | unstable |
