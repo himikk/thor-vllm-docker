@@ -5,7 +5,8 @@ place. Context and status commentary live in the root `README.md`
 (Upstream Tracking) and `recipes/qwen38-flash-next-notes.md`. Update the
 "as of" dates when you re-check.
 
-Last full sweep: **2026-12-02** (main HEAD `5605981e2`).  We pin the tag
+Last full sweep: **2026-12-02 17:00 UTC** (main HEAD `05cf66df2`; tag `v0.35.0rc0`
+cut 2026-12-01 18:27 at `6b013f577`).  We pin the tag
 `v0.34.1rc0` (`f2f9edca`, 2026-11-24) since 2026-11-28 and serve it since 11-29.
 
 ## vLLM repo (vllm-project/vllm)
@@ -50,7 +51,6 @@ Last full sweep: **2026-12-02** (main HEAD `5605981e2`).  We pin the tag
 | #66464 PLE disk_offload batched O_DIRECT reader | https://github.com/vllm-project/vllm/pull/66464 |
 | #66941 PLE disk_offload next-chunk prefetch | https://github.com/vllm-project/vllm/pull/66941 |
 | #70457 SM100 skinny GEMM plan for the Qwen3.8 shared-expert gate (**closed unmerged** 11-28) | https://github.com/vllm-project/vllm/pull/70457 |
-| #70537 Qwen3.8-Flash-Next BF16 fails to load on **v0.34.0**: `input_mix_weight_down_block_inject.weight.2 not initialized`; the reporter says a nightly fixes it (0.34.1 zeroes the pad rows instead of leaving them unloaded — same area as our HC pad guard) | https://github.com/vllm-project/vllm/issues/70537 |
 | #70215 online weight-only NVFP4 for the model's own lm_head (vs our FP8 head) | https://github.com/vllm-project/vllm/pull/70215 |
 | #70255 tensor parallelism for the context-aware sparse draft head | https://github.com/vllm-project/vllm/pull/70255 |
 | #70326 experimental Qwen4Exp prefill context parallelism | https://github.com/vllm-project/vllm/pull/70326 |
@@ -60,7 +60,9 @@ Last full sweep: **2026-12-02** (main HEAD `5605981e2`).  We pin the tag
 | #70995 FlashInfer GDN prefill on SM110 (`--gdn-prefill-backend flashinfer`; needs FlashInfer 0.7.6 via #70075) | https://github.com/vllm-project/vllm/pull/70995 |
 | #70886 poll AsyncOutput's copy event on Jetson Thor (blocking event delivers each streamed token a decode step late; TTFT 179 -> 112 ms with torch 2.16) | https://github.com/vllm-project/vllm/pull/70886 |
 | #71075 slice spec-prefix mixed GDN batches for the fused MTP decode (+11.7%/+4.1% mixed-batch throughput on Qwen3.8-Flash-Next-FP8 TP4 + MTP-3, GDN layers 1.23-1.25x) | https://github.com/vllm-project/vllm/pull/71075 |
-| #71026 Qwen3.8-27B (qwen3_5, hybrid GDN) greedy decode emits constant repeated garbage (**closed** 12-02 without a fix; other model) | https://github.com/vllm-project/vllm/issues/71026 |
+| #71326 adaptive verification for Qwen3.8-Flash-Next (+29% throughput at c=64, +20% at c=128 with MTP K=4; AV is rejected today because the PLE short-conv and QSA indexer assume uniform decode query lengths) | https://github.com/vllm-project/vllm/pull/71326 |
+| #71343 fix `top_k_per_row_decode` row ends for (B, 1) seq_lens under MTP | https://github.com/vllm-project/vllm/pull/71343 |
+| #71026 Qwen3.8-27B (qwen3_5, hybrid GDN) greedy decode emits constant repeated garbage (other model, same family - watch for a hybrid-GDN determinism root cause) | https://github.com/vllm-project/vllm/issues/71026 |
 | #70730 FP4-Local + MTP + 2 requests segfaults in cudaGraphLaunch (sm120, b12x MoE, 0.34.0; one request works, no-MTP works) | https://github.com/vllm-project/vllm/issues/70730 |
 | #68711 RFC: top-level `--lm-head-config` for draft + verify lm_head | https://github.com/vllm-project/vllm/pull/68711 |
 | #68440 fold the PLE short-conv state into a GDN KV cache group (>99% padded blocks) | https://github.com/vllm-project/vllm/pull/68440 |
