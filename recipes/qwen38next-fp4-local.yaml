@@ -44,6 +44,8 @@ env:
   # Draft decode steps in FULL CUDA graphs (target stays PIECEWISE).
   THOR_SPEC_STEP_DRAFT_FULL_CG: "1"
   THOR_GDN_ALLOW_FLASHINFER: "1"
+  # Deterministic persistent_topk for the QSA indexer (vLLM #51782/#54521).
+  THOR_QSA_DET_TOPK: "1"
   # qwen4-thor-draft-head: online 8-bit for the BF16 dense parts (the PLE and
   # MoE weights stay as the checkpoint has them).
   QWEN4EXP_FP8_FORMAT: "fp8_per_block"
