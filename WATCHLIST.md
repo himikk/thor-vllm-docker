@@ -6,7 +6,8 @@ place. Context and status commentary live in the root `README.md`
 "as of" dates when you re-check.
 
 Last full sweep: **2026-12-04 11:30 UTC** (main HEAD `a2c4b2d01`; tags `v0.35.0rc0`
-(`6b013f577`, 2026-12-01 18:27) and `v0.34.1rc0`).  We pin the tag
+(`6b013f577`, 2026-12-01 18:27) and `v0.34.1rc0`).  Qwen4-35B-A3B shipped
+2026-12-04: model support is still PR #71659, see the Qwen4 section below.  We pin the tag
 `v0.34.1rc0` (`f2f9edca`, 2026-11-24) since 2026-11-28 and serve it since 11-29.
 
 ## vLLM repo (vllm-project/vllm)
@@ -62,6 +63,9 @@ Last full sweep: **2026-12-04 11:30 UTC** (main HEAD `a2c4b2d01`; tags `v0.35.0r
 | #71075 slice spec-prefix mixed GDN batches for the fused MTP decode (+11.7%/+4.1% mixed-batch throughput on Qwen3.8-Flash-Next-FP8 TP4 + MTP-3, GDN layers 1.23-1.25x) | https://github.com/vllm-project/vllm/pull/71075 |
 | #71326 adaptive verification for Qwen3.8-Flash-Next (+29% throughput at c=64, +20% at c=128 with MTP K=4; AV is rejected today because the PLE short-conv and QSA indexer assume uniform decode query lengths) | https://github.com/vllm-project/vllm/pull/71326 |
 | #71343 fix `top_k_per_row_decode` row ends for (B, 1) seq_lens under MTP | https://github.com/vllm-project/vllm/pull/71343 |
+| **#71659 [Model] Add Qwen4 MoE** (`Qwen4MoeForConditionalGeneration`, model_type `qwen4_moe`, 95 files, +5437/-836; NVFP4 KV for QSA on SM100/103, native Qwen4 chat/tool parsers) - **required to serve Qwen4-35B-A3B**, not in main yet | https://github.com/vllm-project/vllm/pull/71659 |
+| #71760 [Recipe] Qwen4-35B-A3B DGX Spark (GB10): NVFP4 KV fails on SM12x (no `cake_qsa_nvfp4` for 12.1), FP8 KV works | https://github.com/vllm-project/vllm/pull/71760 |
+| #71847 [Recipe] Qwen4-35B-A3B NVFP4 on a single RTX 5090 | https://github.com/vllm-project/vllm/pull/71847 |
 | #71026 Qwen3.8-27B (qwen3_5, hybrid GDN) greedy decode emits constant repeated garbage (other model, same family - watch for a hybrid-GDN determinism root cause) | https://github.com/vllm-project/vllm/issues/71026 |
 | #70730 FP4-Local + MTP + 2 requests segfaults in cudaGraphLaunch (sm120, b12x MoE, 0.34.0; one request works, no-MTP works) | https://github.com/vllm-project/vllm/issues/70730 |
 | #68711 RFC: top-level `--lm-head-config` for draft + verify lm_head | https://github.com/vllm-project/vllm/pull/68711 |
@@ -147,6 +151,7 @@ flashinfer#4670 (SM110 MoE cluster shapes its dispatch rejects) is still open.
 | #68684 share FP8 PLE tables over NVLink and RDMA | 2026-11-23 | https://github.com/vllm-project/vllm/pull/68684 |
 | #70349 FP8 Q for QSA attention under an FP8 KV cache (only relevant if we ever go FP8 KV) | 2026-11-28 | https://github.com/vllm-project/vllm/pull/70349 |
 | #71343 row ends of `top_k_per_row_decode` for (B, 1) seq_lens under MTP | 2026-12-02 | https://github.com/vllm-project/vllm/pull/71343 |
+| #71737 [Recipe] Qwen4-35B-A3B (day-0 official recipe; 8x B300 TP FP8, native NVFP4 KV, 1M ctx) | 2026-12-04 | https://github.com/vllm-project/vllm/pull/71737 |
 | #58449 fused draft metadata updates for the QSA side cache (removes the "rebuilding attention metadata eagerly" draft path; win only after a bump past f2f9edca) | 2026-11-30 | https://github.com/vllm-project/vllm/pull/58449 |
 | #69065 GDN fused CUDA MTP decode for 16-bit state (up to +5.3% decode on Qwen3.8-Flash-Next) | 2026-11-21 | https://github.com/vllm-project/vllm/pull/69065 |
 | #64163 sorted fused-MoE path on integrated GPUs (UMA; Triton path only, not our CuTeDSL MoE) | 2026-11-24 | https://github.com/vllm-project/vllm/pull/64163 |
@@ -159,6 +164,28 @@ for n in 58815 55122 54521 52532 56084 54076 62383 56088 54912 60843 52244 58449
   gh api repos/vllm-project/vllm/pulls/$n --jq '"\(.number) \(.state) merged=\(.merged) upd=\(.updated_at[0:10]) \(.title[0:60])"'
 done
 ```
+
+## Qwen4-35B-A3B (shipped 2026-12-04)
+
+35B total / 3B active, 256 experts (8 routed + 1 shared 512), 40 layers =
+10 x (3x GDN -> 1x QSA), +20B N-gram (PLE) table at layer 2, +2B MTP drafter
+(1 layer, multi-step), multimodal, **1,048,576 ctx**, Apache-2.0.
+vLLM: needs **#71659** (not merged as of 12-04); the day-0 image
+`vllm/vllm-openai:qwen4` ships datacenter archs, not sm_110a.
+
+| Checkpoint | Size | Note |
+|---|---:|---|
+| Qwen/Qwen4-35B-A3B | 105.9 GiB | BF16; GPU-resident 72.7 GiB + 41 GiB n-gram table |
+| Qwen/Qwen4-35B-A3B-FP8 | 56.1 GiB | 39.7 GiB GPU-resident + 20.5 GiB table (33 shards) |
+| RadixArk/Qwen4-35B-A3B-NVFP4 | 46.9 GB | best Spark tier (vLLM NVFP4 + MTP=1) |
+| RadixArk/Qwen4-35B-A3B-Dflash2 | 0.75 GB | SGLang drafter |
+
+Spark day-0 numbers ([tonyd2wild/Qwen4-35B-A3B-DGX-Spark](https://github.com/tonyd2wild/Qwen4-35B-A3B-DGX-Spark)):
+FP8 vLLM + MTP=1 42.8 tok/s single, 103.6 at 4 streams, 3.1M fp8 KV tokens
+at util 0.62, `--engram-config '{"disk_offload":true}'`; NVFP4 48.1 / 140.9,
+1.79 s cold 9K TTFT.  **Thor notes:** `cake_qsa_nvfp4` has no sm_110a build,
+so NVFP4 KV is out - use `--kv-cache-dtype fp8` (same as the GB10 recipe);
+`--max-model-len 262144` was the tested window on 128 GB, 1M untested.
 
 ## NVIDIA developer forums (forums.developer.nvidia.com)
 
@@ -184,6 +211,8 @@ GPU die is GB20B; Thor's die is GB10B — see meson `cuda.py` history.)
 | [390192](https://forums.developer.nvidia.com/t/mjolnir-2026-11-25-inkling-2-mini-on-jetson-thor-41-tok-s-decode-131k-ctx-26-vs-stock-vllm/390192) | Mjolnir release 2026.11.25: Inkling-2-Mini on Thor, ~41 tok/s @131K (+26% vs stock), built on a **vLLM 0.35.0rc0 nightly ported to sm_110** (22 vLLM + 2 FlashInfer patches) | **Thor** ✅ |
 | [389783](https://forums.developer.nvidia.com/t/inkling-2-mini-on-jetson-agx-thor-with-vllm-50-53-tok-s-524k-context-recipe/389783) | Inkling-2-Mini on Thor with vLLM: 50-53 tok/s with DSpark, 3.6K tok/s prefill, 524k context; upstream #69167 (SM110 kernel build) + #69169 (Thor recipe) | **Thor** ✅ |
 | [389731](https://forums.developer.nvidia.com/t/qwen3-8-flash-next-at-101-tok-s-on-one-dgx-spark-with-image-input-hibana-fast-docker-compose/389731) | **Hibana fast on one Spark: 101 tok/s prose / 133 code, 253 tok/s at 4 requests — 2.2x the NVFP4+MTP vLLM recipe**; Cornell's Hibana engine via docker compose, image input added; still the most active thread (48 posts, last 2026-12-04). Non-vLLM, binaries GB10-only | GB10 |
+| [391093](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-fp8-is-live/391093) | **Qwen4-35B-A3B-FP8 is live** — architecture breakdown and the first Spark recipes (vLLM NVFP4 48.1/140.9 tok/s, SGLang + DFlash2 49.1/115.6) | both |
+| [388002](https://forums.developer.nvidia.com/t/qwen4/388002) | Qwen4 general thread (32 posts; engine support landed before the weights) | both |
 | [390968](https://forums.developer.nvidia.com/t/jetson-agx-thor-project-batch-size-aware-dflash2-verification-in-sglang/390968) | AX Engine (SGLang add-on) on Thor: **batch-size-aware DFlash2 verification** — 32 candidate nodes per request up to a batch of four, 16 from five requests; +8.3%/+8.0% mean request time at 8 clients on two Thor boxes. **Keep for our multi-agent case**: several concurrent agent sessions is exactly the batch regime where per-request verification must shrink; in-tree lever is `num_speculative_tokens_per_batch_size`, upstream path #71326 | **Thor** ✅ |
 | [389832](https://forums.developer.nvidia.com/t/99-tok-s-native-windows-arm64-inference-on-rtx-spark-qwen3-8-flash-next-fp4-recipe/389832) | ~99 tok/s FP4 inference on Windows ARM64 (RTX Spark), native build — another non-vLLM datapoint for the same silicon class | GB10 |
 | [389794](https://forums.developer.nvidia.com/t/first-successful-basalt-qwen3-8-flash-next-moe-run-on-dgx-spark-24-576-experts-fully/389794) | First Basalt + Qwen3.8-Flash-Next (MoE) run on one Spark, 24,576 experts; 11-24 second field report from a Gigabyte AI TOP ATOM (128 GB UMA) | GB10 |
@@ -215,6 +244,7 @@ Useful non-thread URLs:
 
 | Repo | What | Scope |
 |------|------|-------|
+| https://github.com/tonyd2wild/Qwen4-35B-A3B-DGX-Spark | **Qwen4-35B-A3B day-0 recipes** on one GB10: FP8 + NVFP4 vLLM tiers, SGLang + DFlash2, launch scripts and A/B numbers (see the Qwen4 section) | GB10 |
 | https://github.com/GoBrrr-ai/mjolnir | **Thor**: CuTe DSL decode kernel + patched vLLM; main now carries `configs/nvidia/Qwen3.8-Flash-Next` (NVFP4_SFP8 + `kv_scales`) and the `qwen4exp` modules (PLE slot pool, draft head, screened head, HC FP8).  PR #81 (the FP4-Local recipes) closed unmerged 11-22; the 0.35 nightly line landed via #85 | **Thor** ✅ |
 | https://github.com/pastoriomarco/NemoClaw-Thor | Thor reference overlays and docs behind thread 389198; last commit 11-16 (`a3b9020`) | **Thor** ✅ |
 | https://github.com/salient-data/qwen38-next-dgx-recipe | Best reproducible vLLM recipe (14 patches, 69.3 median) | GB10 |
