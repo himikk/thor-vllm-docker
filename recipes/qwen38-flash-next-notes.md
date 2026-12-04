@@ -609,4 +609,15 @@ News as of 2026-10-16:
   PR #55513 for the NVIDIA FP8 MTP head loading.
 - After #58815 merges: A/B host_file_gather vs our mmap on Thor, then drop
   `patch_ple_mmap.py` / `vllm_ple_mmap.py` if it wins.
+- **Multi-agent load (several agent sessions at once)**: shrink the
+  per-request verification width as the batch grows. Concrete numbers from
+  AX Engine on Thor (forum 390968): 32 candidate nodes per request up to a
+  batch of four, 16 from five requests -> +8.3%/+8.0% mean request time at
+  eight clients. In vLLM the in-tree lever is
+  `num_speculative_tokens_per_batch_size` (dynamic SD, a K table keyed by
+  running batch); #71326 (adaptive verification for Qwen3.8) is the upstream
+  path, currently rejected at startup because the PLE short-conv and QSA
+  indexer assume uniform decode query lengths. Our own server has never been
+  measured above c4 (benchy d0: c4 88.6 tok/s aggregate), so the first step
+  is a c6/c8 measurement with the current MTP=3.
 - A/B the local-inference-lab QAD checkpoint vs our AutoRound one.
