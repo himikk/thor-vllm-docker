@@ -15,22 +15,25 @@ declare -A REFS=(
     [torchvision]="v0.29.2"
     [torchaudio]="v2.11.1"
     [triton]="v3.8.0"
-    # vLLM main@203b1554d (2026-12-01). Over the v0.34.1rc0 pin this carries
-    # #58449 (fused draft metadata updates for the QSA side cache -- no more
-    # eager rebuild per draft step), #70160/#70329/#70750 (HC down/up kernel
-    # restructure: SM100 tcgen05, early PDL, small-M CuTe-DSL fuse) and #62004
-    # (ReplaySSM input cache). It also bumps the FlashInfer pin to 0.7.6
-    # (#70075), which enables the FlashInfer GDN prefill on SM110 (#70995 is
-    # the vLLM side, still open). Verified on this tree: all runtime patches,
-    # the #52532 cherry-pick and every mod patch.py; model.py and
-    # hyperconnection.py moved and were re-merged into qwen4-thor-draft-head.
-    [vllm]="203b1554d011d6cc8c7ea07c8a413340f149b70a"
+    # vLLM main@f5a4f7dd2 (2026-12-05). Over the v0.34.1rc0 pin this carries
+    # #58449 (fused draft metadata for the QSA side cache), the HC kernel
+    # restructure (#70160/#70329/#70750), #62004 (ReplaySSM), #69244 and the
+    # Qwen4 model registration (#71659) among the rest of main. It also pins
+    # flashinfer-python==0.7.6.post1 (#70075 moved to 0.7.6 earlier) and keeps
+    # torch==2.14.0, so no torch rebuild. Verified on this tree: every runtime
+    # patch, the #52532 cherry-pick and all mod patch.py files; model.py,
+    # mtp.py and hyperconnection.py moved and were re-merged into
+    # qwen4-thor-draft-head; patch_kv_unify_pad is now a no-op because
+    # upstream pads the page itself.
+    [vllm]="f5a4f7dd22f8dffb19d42c4c47365b21b886e2b0"
     [vllm_omni]="651b03225b69fe825525e1cfa00300fe856fcea0"
-    # flashinfer v0.7.6: the pin in vLLM 203b1554d's requirements (the sed in
-    # Dockerfile strips it; we build from source). Native SM110 support
+    # flashinfer v0.7.6.post1: the pin in vLLM f5a4f7dd2's requirements (the
+    # sed in Dockerfile strips it; we build from source). Native SM110 support
     # (sm_110a cubins, [10,11] MoE JIT whitelist) plus the SM110 GDN prefill
-    # kernel; our cutedsl/mxfp8 mod anchors verified against this tag.
-    [flashinfer]="v0.7.6"
+    # kernel; our cutedsl/mxfp8 mod anchors verified against this tag. The
+    # Dockerfile's jit-cache provider takes the same version via
+    # FLASHINFER_VERSION, so the AOT cubins match.
+    [flashinfer]="v0.7.6.post1"
     [quant_kernels]="main"
 )
 declare -A REF_SET=()

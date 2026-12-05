@@ -64,6 +64,16 @@ NEW = (
 )
 
 if OLD not in src:
+    # 2026-12 upstream rewrite: unify_kv_cache_spec_page_size now re-evaluates
+    # from unpadded_page_size_bytes and pads the remainder itself
+    # (page_size_padded=max_page_size) for Mamba and non-MLA attention layers,
+    # which is exactly what this patch added. Older pins still need it.
+    if "unpadded_page_size_bytes" in src:
+        print(
+            "[patch_kv_unify_pad] upstream handles padded pages - not needed",
+            flush=True,
+        )
+        sys.exit(0)
     print(
         "[patch_kv_unify_pad] ERROR: target block not found - vLLM source differs",
         flush=True,

@@ -1,11 +1,12 @@
 diff --git a/vllm/model_executor/layers/fused_moe/experts/marlin_moe.py b/vllm/model_executor/layers/fused_moe/experts/marlin_moe.py
-index c3eb5eefb36e..f720f8d852b6 100644
+index cb5d8d2..2c915e6 100644
 --- a/vllm/model_executor/layers/fused_moe/experts/marlin_moe.py
 +++ b/vllm/model_executor/layers/fused_moe/experts/marlin_moe.py
-@@ -56,6 +56,75 @@
+@@ -60,6 +60,87 @@ from vllm.model_executor.layers.quantization.utils.quant_utils import (
+ from vllm.platforms import current_platform
  from vllm.scalar_type import ScalarType, scalar_types
  
- 
++
 +def _canonicalize_marlin_moe_token_order(
 +    sorted_token_ids: torch.Tensor,
 +    expert_ids: torch.Tensor,
@@ -75,10 +76,21 @@ index c3eb5eefb36e..f720f8d852b6 100644
 +    return sorted_token_ids.index_select(0, order)
 +
 +
- def _fused_marlin_moe(
-     hidden_states: torch.Tensor,
-     w1: torch.Tensor,
-@@ -345,6 +414,17 @@ def fused_marlin_moe(
++    # A single-token decode cannot span multiple routed blocks for one expert,
++    # so keep it on the original fast path.
++    if topk_ids.shape[0] > 1:
++        sorted_token_ids = _canonicalize_marlin_moe_token_order(
++            sorted_token_ids,
++            expert_ids,
++            num_tokens_post_padded,
++            block_size_m,
++            topk_ids.numel(),
++        )
++
+ if TYPE_CHECKING:
+     from vllm.model_executor.layers.fused_moe.routed_experts import RoutedExperts
+ 
+@@ -326,6 +407,17 @@ def fused_marlin_moe(
          ignore_invalid_experts=True,
      )
  
