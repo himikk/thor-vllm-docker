@@ -5,7 +5,7 @@ place. Context and status commentary live in the root `README.md`
 (Upstream Tracking) and `recipes/qwen38-flash-next-notes.md`. Update the
 "as of" dates when you re-check.
 
-Last full sweep: **2026-12-04 11:30 UTC** (main HEAD `a2c4b2d01`; tags `v0.35.0rc0`
+Last full sweep: **2026-12-06 14:30 UTC** (main HEAD `b338d2085`; tags `v0.35.0rc0`, `v0.35.0rc1`)
 (`6b013f577`, 2026-12-01 18:27) and `v0.34.1rc0`).  We pin the tag
 `v0.34.1rc0` (`f2f9edca`, 2026-11-24) since 2026-11-28 and serve it since 11-29.
 
@@ -17,7 +17,7 @@ Last full sweep: **2026-12-04 11:30 UTC** (main HEAD `a2c4b2d01`; tags `v0.35.0r
 |-----|-----|
 | #58815 host_file_gather (successor of #54129) | https://github.com/vllm-project/vllm/pull/58815 |
 | #55122 persistent_topk deterministic select | https://github.com/vllm-project/vllm/pull/55122 |
-| #54521 greedy nondeterminism near indexer_budget | https://github.com/vllm-project/vllm/issues/54521 |
+| #54521 greedy nondeterminism near indexer_budget (**12-05**: reproduces on Qwen4-35B-A3B-FP8/SM90 too, onset at logprob index 2052 = the first row with >512 visible blocks; a canonical post-pass score-desc/block-id-asc is bit-identical to 131k at ~1% decode cost) | https://github.com/vllm-project/vllm/issues/54521 |
 | #52532 Canonicalize Marlin MoE token order | https://github.com/vllm-project/vllm/pull/52532 |
 | #56084 exclude SM110 from cooperative_topk | https://github.com/vllm-project/vllm/pull/56084 |
 | #65054 GDN prefill on SM110: CuteDSL / FlashInfer kernels (**Thor**) | https://github.com/vllm-project/vllm/issues/65054 |
@@ -222,13 +222,18 @@ PLE n-gram table (~20B) and an MTP drafter (~2B); ~57B total / 3B active.
 |---|---|
 | https://huggingface.co/Qwen/Qwen4-35B-A3B | official BF16 (2026-12-04) |
 | https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8 | official FP8 (2026-12-04) |
-| https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4 | NVFP4 checkpoint used by Mjolnir (`7d83fac`) |
+| https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4 | NVFP4 checkpoint used by Mjolnir (`7d83fac`); 43.7 GiB, 11 shards at the repo root |
+| https://huggingface.co/Pilcothink/Qwen4-35B-A3B-int4-AutoRound | Intel AutoRound W4A16 gs128: weights 72.69 -> **21.85 GB** (N-gram table excluded), prefill 1858 -> **3750 tok/s** on one Spark (thread 391253) |
 | #71659 | `[Model] Add Qwen4 MoE` **merged 2026-12-04**: registers `Qwen4MoeForConditionalGeneration` in the `qwen4_exp` package. Our `203b1554d` pin predates it |
 | https://github.com/GoBrrr-ai/mjolnir/pull/92 | Thor recipes `FP8_SFP8_DFLASH2_FG` / `NVFP4_SFP8_DFLASH2_FG` on a 0.35 base (DFlash2 K=7, adaptive verify, full decode graphs, PLE on GPU) + four qwen4_exp fixes |
 | [391169](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-on-thor-75-tok-s-c1-200-tok-s-at-c4/391169) | **Thor numbers, FP8 / NVFP4: c1 65.2 / 74.9, c1@32K 69.5 / 83.7, c4 total 159.4 / 197.7 tok/s; prefill 2K 4.1K / 5.5K tok/s; KV at 0.80 2.2M / 3.0M tokens; Tool Eval 92.8 / 92.0, hard 82.1 / 80.4** |
 | [391093](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-fp8-is-live/391093) | architecture summary + `docker pull vllm/vllm-openai:qwen4` |
 | [391154](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-in-one-click-on-a-spark-136-7-tok-s-on-math-106-5-on-code-the-full-1m-con/391154) | Spark/SGLang route: math 136.7, code 106.5, prose 50.5 tok/s, c16 220 tok/s, 24 agents 107 tok/s total |
 | [388002](https://forums.developer.nvidia.com/t/qwen4/388002) | running "Qwen4" thread (48 posts) |
+| [391253](https://forums.developer.nvidia.com/t/lets-optimize-qwen4-35b-a3b-on-a-single-dgx-spark/391253) | INT4-AutoRound optimization on one Spark: 21.85 GB weights, prefill 3750 tok/s, repo `gpdev-Pilcothink/DGX_Spark_vllm_Dockerfile` (0.34/Qwen4-35B-A3B) |
+| [391203](https://forums.developer.nvidia.com/t/howto-qwen4-35b-a3b-on-dgx-spark-with-nvfp4-kv-cache-1m-context-and-mtp-sm121a-workaround-for-vllm/391203) | HOWTO NVFP4 KV + 1M context + MTP on GB10: patched FlashInfer CAKE QSA NVFP4 arch registry for SM121a (0.7.6); the same registry trick would be needed for SM110 |
+| [391223](https://forums.developer.nvidia.com/t/release-emerald-v0-4-0-qwen4-35b-a3b-at-213-tok-s-solo-386-tok-s-4-slot/391223) | Emerald v0.4.0: Qwen4-35B-A3B 213 tok/s solo / 386 tok/s at 4 slots (non-vLLM) |
+| #72149 | `Qwen4-35B-A3B-FP8` drops `reasoning_tokens` to 0 and loops on tool calls with `reasoning_effort` low/high (clean with none); needs `qwen4` reasoning/tool parsers |
 
 For our multi-agent case this is the interesting one: at the same 0.80 share
 it holds **3.0M KV tokens** (NVFP4) against our 361K, and c4 is ~198 tok/s.
