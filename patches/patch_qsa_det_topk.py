@@ -36,7 +36,7 @@ ANCHOR = '''    topk_op = (
 '''
 NEW = '''    # ---- QSADET (jschmied 2026-09-03) ----
     import os as _os
-    if _os.environ.get("THOR_QSA_DET_TOPK"):
+    if _os.environ.get("THOR_QSA_DET_TOPK", "0") not in ("", "0"):
         if not getattr(_topk, "_qsadet_loaded", False):
             _lib = _os.environ.get("THOR_QSA_DET_LIB", "/opt/llm/kernel-det/_C_det.so")
             torch.ops.load_library(_lib)
