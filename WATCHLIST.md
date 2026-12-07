@@ -5,7 +5,7 @@ place. Context and status commentary live in the root `README.md`
 (Upstream Tracking) and `recipes/qwen38-flash-next-notes.md`. Update the
 "as of" dates when you re-check.
 
-Last full sweep: **2026-12-07 06:30 UTC** (main HEAD `6d0fdcdf9`; tags `v0.35.0rc0`, `v0.35.0rc1`, `v0.35.0rc2`)
+Last full sweep: **2026-12-07 11:45 UTC** (main HEAD `aa151b409`; tags `v0.35.0rc0`, `v0.35.0rc1`, `v0.35.0rc2`)
 (`6b013f577`, 2026-12-01 18:27) and `v0.34.1rc0`).  We pin the tag
 `v0.34.1rc0` (`f2f9edca`, 2026-11-24) since 2026-11-28 and serve it since 11-29.
 
@@ -63,6 +63,7 @@ Last full sweep: **2026-12-07 06:30 UTC** (main HEAD `6d0fdcdf9`; tags `v0.35.0r
 | #72272 MRV2/PCP: multi-module MTP speculative decoding | https://github.com/vllm-project/vllm/pull/72272 |
 | #72244 recipe: Qwen4-35B-A3B on RTX 5090 (NVFP4, 498K context, tool calls) | https://github.com/vllm-project/vllm/pull/72244 |
 | #72239 `--moe-backend b12x` crashes at startup on NVFP4 models with unquantized MTP (watch if we ever try b12x) | https://github.com/vllm-project/vllm/issues/72239 |
+| #72364 `[Model][SpecDecode] Enable auxiliary hidden states and DSpark/DFlash speculative decoding for Qwen4` (the drafter behind Mjolnir's 35B records; the one lever that could move Flash-Next decode a lot) | https://github.com/vllm-project/vllm/pull/72364 |
 | #71326 adaptive verification for Qwen3.8-Flash-Next (+29% throughput at c=64, +20% at c=128 with MTP K=4; AV is rejected today because the PLE short-conv and QSA indexer assume uniform decode query lengths) | https://github.com/vllm-project/vllm/pull/71326 |
 | #71343 fix `top_k_per_row_decode` row ends for (B, 1) seq_lens under MTP | https://github.com/vllm-project/vllm/pull/71343 |
 | #71026 Qwen3.8-27B (qwen3_5, hybrid GDN) greedy decode emits constant repeated garbage (other model, same family - watch for a hybrid-GDN determinism root cause) | https://github.com/vllm-project/vllm/issues/71026 |
@@ -154,6 +155,10 @@ flashinfer#4670 (SM110 MoE cluster shapes its dispatch rejects) is still open.
 | #69065 GDN fused CUDA MTP decode for 16-bit state (up to +5.3% decode on Qwen3.8-Flash-Next) | 2026-11-21 | https://github.com/vllm-project/vllm/pull/69065 |
 | #64163 sorted fused-MoE path on integrated GPUs (UMA; Triton path only, not our CuTeDSL MoE) | 2026-11-24 | https://github.com/vllm-project/vllm/pull/64163 |
 | #62847 stage CPU-offloaded PLE rows when UVA is unavailable (cpu_offload, not our disk_offload) | 2026-11-25 | https://github.com/vllm-project/vllm/pull/62847 |
+| #72087 NVFP4 KV cache for QSA on SM11x-12x (a third KV option next to bf16/fp8 for our SM110; measure accuracy like we did fp8) | 2026-12-06 | https://github.com/vllm-project/vllm/pull/72087 |
+| #72187 SM90 TP=1 skinny GEMM plans (SM90 only, not Thor) | 2026-12-06 | https://github.com/vllm-project/vllm/pull/72187 |
+| #71876/#71869 SM100/SM120 decode `hc_down_silu` and lm_head padding (SM110 not covered) | 2026-12-06 | https://github.com/vllm-project/vllm/pull/71876 |
+| #70960 apply backend `customize_spec` to hybrid MLA page sizing (check page size on the next bump) | 2026-12-07 | https://github.com/vllm-project/vllm/pull/70960 |
 
 Quick status check (one line per ref):
 
@@ -232,8 +237,8 @@ PLE n-gram table (~20B) and an MTP drafter (~2B); ~57B total / 3B active.
 | [391169](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-on-thor-75-tok-s-c1-200-tok-s-at-c4/391169) | **Thor numbers, FP8 / NVFP4: c1 65.2 / 74.9, c1@32K 69.5 / 83.7, c4 total 159.4 / 197.7 tok/s; prefill 2K 4.1K / 5.5K tok/s; KV at 0.80 2.2M / 3.0M tokens; Tool Eval 92.8 / 92.0, hard 82.1 / 80.4** |
 | [391093](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-fp8-is-live/391093) | architecture summary + `docker pull vllm/vllm-openai:qwen4` |
 | [391154](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-in-one-click-on-a-spark-136-7-tok-s-on-math-106-5-on-code-the-full-1m-con/391154) | Spark/SGLang route: math 136.7, code 106.5, prose 50.5 tok/s, c16 220 tok/s, 24 agents 107 tok/s total |
-| [388002](https://forums.developer.nvidia.com/t/qwen4/388002) | running "Qwen4" thread (48 posts) |
-| [391253](https://forums.developer.nvidia.com/t/lets-optimize-qwen4-35b-a3b-on-a-single-dgx-spark/391253) | INT4-AutoRound optimization on one Spark: 21.85 GB weights, prefill 3750 tok/s, repo `gpdev-Pilcothink/DGX_Spark_vllm_Dockerfile` (0.34/Qwen4-35B-A3B); active 12-07 (12 posts) on drafter mismatch / restoring the spec-token count to the trained value | 
+| [388002](https://forums.developer.nvidia.com/t/qwen4/388002) | running "Qwen4" thread (75 posts, active 12-07): RoPE-scaling debate -- a 1M vs 512K configured window changes quality at the same token count; mxfp4/mxfp8 safetensors quants reported better than GGUF |
+| [391253](https://forums.developer.nvidia.com/t/lets-optimize-qwen4-35b-a3b-on-a-single-dgx-spark/391253) | INT4-AutoRound optimization on one Spark: 21.85 GB weights, prefill 3750 tok/s, repo `gpdev-Pilcothink/DGX_Spark_vllm_Dockerfile` (0.34/Qwen4-35B-A3B); active 12-07 (13 posts): **dflash=3 loops in a session, restoring the spec-token count to the trained 8 steadies the reasoning at some acceptance cost** -- read before any DFlash work on ours |
 | [391279](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-nvfp4-rust-engine-prefill-128k-261k-4-015-3-814-tok-s/391279) | Qwen4-35B-A3B-NVFP4 in a Rust engine: prefill 4,015 tok/s at 128k and 3,814 at 261k context (non-vLLM; the prefill ceiling on this silicon) |
 | [391203](https://forums.developer.nvidia.com/t/howto-qwen4-35b-a3b-on-dgx-spark-with-nvfp4-kv-cache-1m-context-and-mtp-sm121a-workaround-for-vllm/391203) | HOWTO NVFP4 KV + 1M context + MTP on GB10: patched FlashInfer CAKE QSA NVFP4 arch registry for SM121a (0.7.6); the same registry trick would be needed for SM110 |
 | [391223](https://forums.developer.nvidia.com/t/release-emerald-v0-4-0-qwen4-35b-a3b-at-213-tok-s-solo-386-tok-s-4-slot/391223) | Emerald v0.4.0: Qwen4-35B-A3B 213 tok/s solo / 386 tok/s at 4 slots (non-vLLM) |
