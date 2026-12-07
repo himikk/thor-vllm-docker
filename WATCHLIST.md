@@ -5,7 +5,7 @@ place. Context and status commentary live in the root `README.md`
 (Upstream Tracking) and `recipes/qwen38-flash-next-notes.md`. Update the
 "as of" dates when you re-check.
 
-Last full sweep: **2026-12-07 11:45 UTC** (main HEAD `aa151b409`; tags `v0.35.0rc0`, `v0.35.0rc1`, `v0.35.0rc2`)
+Last full sweep: **2026-12-08 06:40 UTC** (main HEAD `4fb7750de`; tags `v0.35.0rc0`, `v0.35.0rc1`, `v0.35.0rc2`)
 (`6b013f577`, 2026-12-01 18:27) and `v0.34.1rc0`).  We pin the tag
 `v0.34.1rc0` (`f2f9edca`, 2026-11-24) since 2026-11-28 and serve it since 11-29.
 
@@ -74,7 +74,8 @@ Last full sweep: **2026-12-07 11:45 UTC** (main HEAD `aa151b409`; tags `v0.35.0r
 ### FlashInfer
 
 v0.7.6 (2026-11-25) is what vLLM main pins and what we build; `v0.7.6.post1`
-(2026-12-04) and `v0.7.7rc1` (2026-12-03) are out but vLLM has not moved.
+(2026-12-04), `v0.7.7rc1` (2026-12-03) and `v0.7.7rc2` (2026-12-07) are out but
+vLLM has not moved.
 Our flashinfer-side mod anchors (the two CuTe DSL MoE files) verified on the
 0.7.6 tree, and the SM110 GDN prefill kernel from 0.7.6 is what the
 `qwen4-thor-gdn-flashinfer` mod uses.  Keep the AOT provider in step:
@@ -238,7 +239,9 @@ PLE n-gram table (~20B) and an MTP drafter (~2B); ~57B total / 3B active.
 | [391093](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-fp8-is-live/391093) | architecture summary + `docker pull vllm/vllm-openai:qwen4` |
 | [391154](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-in-one-click-on-a-spark-136-7-tok-s-on-math-106-5-on-code-the-full-1m-con/391154) | Spark/SGLang route: math 136.7, code 106.5, prose 50.5 tok/s, c16 220 tok/s, 24 agents 107 tok/s total |
 | [388002](https://forums.developer.nvidia.com/t/qwen4/388002) | running "Qwen4" thread (75 posts, active 12-07): RoPE-scaling debate -- a 1M vs 512K configured window changes quality at the same token count; mxfp4/mxfp8 safetensors quants reported better than GGUF |
-| [391253](https://forums.developer.nvidia.com/t/lets-optimize-qwen4-35b-a3b-on-a-single-dgx-spark/391253) | INT4-AutoRound optimization on one Spark: 21.85 GB weights, prefill 3750 tok/s, repo `gpdev-Pilcothink/DGX_Spark_vllm_Dockerfile` (0.34/Qwen4-35B-A3B); active 12-07 (13 posts): **dflash=3 loops in a session, restoring the spec-token count to the trained 8 steadies the reasoning at some acceptance cost** -- read before any DFlash work on ours |
+| [391253](https://forums.developer.nvidia.com/t/lets-optimize-qwen4-35b-a3b-on-a-single-dgx-spark/391253) | INT4-AutoRound optimization on one Spark: 21.85 GB weights, prefill 3750 tok/s, repo `gpdev-Pilcothink/DGX_Spark_vllm_Dockerfile` (0.34/Qwen4-35B-A3B); active 12-07 (19 posts): **dflash=3 loops in a session, restoring the spec-token count to the trained 8 steadies the reasoning at some acceptance cost** -- read before any DFlash work on ours |
+| [391368](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-on-a-single-dgx-spark-100-2-tok-s-c1-284-2-c10-85-0-100k/391368) | 35B on one Spark, "3-patch Python recipe, zero custom CUDA": 100.2 tok/s c1, 284.2 c10, 85.0 @100K, prefill 5,842, 2.65M FP8 KV at 0.0247 KLD vs BF16; repo `Djordje-Stojanovic/dgx-spark-inferencetune` (also an eugr `spark-vllm-docker` recipe) -- the closest reference for the same UMA/Thor tricks |
+| [391329](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-single-dgx-spark-nvfp4-fp8-hybrid-with-mtp-86-tok-s-single-stream-12-sequences-at-262k-context/391329) | 35B "GB10Hybrid" checkpoint `ChironCourseworks/Qwen4-35B-A3B-GB10Hybrid`: 61.4 GiB (vs 105.8 BF16), 86 tok/s single stream, 12 sequences x 262K, 0.60 gpu_mem, MTP-2, plain `docker run` on `vllm/vllm-openai:qwen4` |
 | [391279](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-nvfp4-rust-engine-prefill-128k-261k-4-015-3-814-tok-s/391279) | Qwen4-35B-A3B-NVFP4 in a Rust engine: prefill 4,015 tok/s at 128k and 3,814 at 261k context (non-vLLM; the prefill ceiling on this silicon) |
 | [391203](https://forums.developer.nvidia.com/t/howto-qwen4-35b-a3b-on-dgx-spark-with-nvfp4-kv-cache-1m-context-and-mtp-sm121a-workaround-for-vllm/391203) | HOWTO NVFP4 KV + 1M context + MTP on GB10: patched FlashInfer CAKE QSA NVFP4 arch registry for SM121a (0.7.6); the same registry trick would be needed for SM110 |
 | [391223](https://forums.developer.nvidia.com/t/release-emerald-v0-4-0-qwen4-35b-a3b-at-213-tok-s-solo-386-tok-s-4-slot/391223) | Emerald v0.4.0: Qwen4-35B-A3B 213 tok/s solo / 386 tok/s at 4 slots (non-vLLM) |
