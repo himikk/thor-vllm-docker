@@ -5,7 +5,7 @@ place. Context and status commentary live in the root `README.md`
 (Upstream Tracking) and `recipes/qwen38-flash-next-notes.md`. Update the
 "as of" dates when you re-check.
 
-Last full sweep: **2026-12-06 14:30 UTC** (main HEAD `b338d2085`; tags `v0.35.0rc0`, `v0.35.0rc1`)
+Last full sweep: **2026-12-07 06:30 UTC** (main HEAD `6d0fdcdf9`; tags `v0.35.0rc0`, `v0.35.0rc1`, `v0.35.0rc2`)
 (`6b013f577`, 2026-12-01 18:27) and `v0.34.1rc0`).  We pin the tag
 `v0.34.1rc0` (`f2f9edca`, 2026-11-24) since 2026-11-28 and serve it since 11-29.
 
@@ -60,6 +60,9 @@ Last full sweep: **2026-12-06 14:30 UTC** (main HEAD `b338d2085`; tags `v0.35.0r
 | #70995 FlashInfer GDN prefill on SM110 (`--gdn-prefill-backend flashinfer`; needs FlashInfer 0.7.6 via #70075) | https://github.com/vllm-project/vllm/pull/70995 |
 | #70886 poll AsyncOutput's copy event on Jetson Thor (blocking event delivers each streamed token a decode step late; TTFT 179 -> 112 ms with torch 2.16) | https://github.com/vllm-project/vllm/pull/70886 |
 | #71075 slice spec-prefix mixed GDN batches for the fused MTP decode (+11.7%/+4.1% mixed-batch throughput on Qwen3.8-Flash-Next-FP8 TP4 + MTP-3, GDN layers 1.23-1.25x) | https://github.com/vllm-project/vllm/pull/71075 |
+| #72272 MRV2/PCP: multi-module MTP speculative decoding | https://github.com/vllm-project/vllm/pull/72272 |
+| #72244 recipe: Qwen4-35B-A3B on RTX 5090 (NVFP4, 498K context, tool calls) | https://github.com/vllm-project/vllm/pull/72244 |
+| #72239 `--moe-backend b12x` crashes at startup on NVFP4 models with unquantized MTP (watch if we ever try b12x) | https://github.com/vllm-project/vllm/issues/72239 |
 | #71326 adaptive verification for Qwen3.8-Flash-Next (+29% throughput at c=64, +20% at c=128 with MTP K=4; AV is rejected today because the PLE short-conv and QSA indexer assume uniform decode query lengths) | https://github.com/vllm-project/vllm/pull/71326 |
 | #71343 fix `top_k_per_row_decode` row ends for (B, 1) seq_lens under MTP | https://github.com/vllm-project/vllm/pull/71343 |
 | #71026 Qwen3.8-27B (qwen3_5, hybrid GDN) greedy decode emits constant repeated garbage (other model, same family - watch for a hybrid-GDN determinism root cause) | https://github.com/vllm-project/vllm/issues/71026 |
@@ -230,7 +233,8 @@ PLE n-gram table (~20B) and an MTP drafter (~2B); ~57B total / 3B active.
 | [391093](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-fp8-is-live/391093) | architecture summary + `docker pull vllm/vllm-openai:qwen4` |
 | [391154](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-in-one-click-on-a-spark-136-7-tok-s-on-math-106-5-on-code-the-full-1m-con/391154) | Spark/SGLang route: math 136.7, code 106.5, prose 50.5 tok/s, c16 220 tok/s, 24 agents 107 tok/s total |
 | [388002](https://forums.developer.nvidia.com/t/qwen4/388002) | running "Qwen4" thread (48 posts) |
-| [391253](https://forums.developer.nvidia.com/t/lets-optimize-qwen4-35b-a3b-on-a-single-dgx-spark/391253) | INT4-AutoRound optimization on one Spark: 21.85 GB weights, prefill 3750 tok/s, repo `gpdev-Pilcothink/DGX_Spark_vllm_Dockerfile` (0.34/Qwen4-35B-A3B) |
+| [391253](https://forums.developer.nvidia.com/t/lets-optimize-qwen4-35b-a3b-on-a-single-dgx-spark/391253) | INT4-AutoRound optimization on one Spark: 21.85 GB weights, prefill 3750 tok/s, repo `gpdev-Pilcothink/DGX_Spark_vllm_Dockerfile` (0.34/Qwen4-35B-A3B); active 12-07 (12 posts) on drafter mismatch / restoring the spec-token count to the trained value | 
+| [391279](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-nvfp4-rust-engine-prefill-128k-261k-4-015-3-814-tok-s/391279) | Qwen4-35B-A3B-NVFP4 in a Rust engine: prefill 4,015 tok/s at 128k and 3,814 at 261k context (non-vLLM; the prefill ceiling on this silicon) |
 | [391203](https://forums.developer.nvidia.com/t/howto-qwen4-35b-a3b-on-dgx-spark-with-nvfp4-kv-cache-1m-context-and-mtp-sm121a-workaround-for-vllm/391203) | HOWTO NVFP4 KV + 1M context + MTP on GB10: patched FlashInfer CAKE QSA NVFP4 arch registry for SM121a (0.7.6); the same registry trick would be needed for SM110 |
 | [391223](https://forums.developer.nvidia.com/t/release-emerald-v0-4-0-qwen4-35b-a3b-at-213-tok-s-solo-386-tok-s-4-slot/391223) | Emerald v0.4.0: Qwen4-35B-A3B 213 tok/s solo / 386 tok/s at 4 slots (non-vLLM) |
 | #72149 | `Qwen4-35B-A3B-FP8` drops `reasoning_tokens` to 0 and loops on tool calls with `reasoning_effort` low/high (clean with none); needs `qwen4` reasoning/tool parsers |
