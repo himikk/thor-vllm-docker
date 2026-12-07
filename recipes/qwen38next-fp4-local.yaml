@@ -21,7 +21,7 @@ model_path: linked/fn-fp4-local
 image: vllm-thor:latest
 container: vllm-thor
 served_model_name: qwen3.8-flash-next
-mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic, qwen4-thor-ple-cache, qwen4-thor-spec-step, qwen4-thor-draft-head, qwen4-thor-gdn-flashinfer]
+mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic, qwen4-thor-ple-cache, qwen4-thor-spec-step, qwen4-thor-draft-head, qwen4-thor-gdn-flashinfer, qwen4-thor-canonical-topk]
 
 port: 8001
 bind: 0.0.0.0
@@ -44,6 +44,8 @@ env:
   # Draft decode steps in FULL CUDA graphs (target stays PIECEWISE).
   THOR_SPEC_STEP_DRAFT_FULL_CG: "1"
   THOR_GDN_ALLOW_FLASHINFER: "1"
+  # PR #67044 canonical sparse-indexer top-k (determinism, ~1% decode).
+  THOR_DETERMINISTIC_SPARSE_TOPK: "1"
   # Deterministic persistent_topk for the QSA indexer (vLLM #51782/#54521).
   # qwen4-thor-draft-head: online 8-bit for the BF16 dense parts (the PLE and
   # MoE weights stay as the checkpoint has them).
