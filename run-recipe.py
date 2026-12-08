@@ -188,7 +188,11 @@ def main() -> int:
         elif cg != "full":
             die(f"unknown cudagraph mode: {cg}")
 
-    if mtp:
+    spec = r.get("spec_config")
+    if spec:
+        argv.append("--speculative-config")
+        argv.append(json.dumps(spec))
+    elif mtp:
         argv.append("--speculative-config")
         argv.append(json.dumps({"method": "mtp", "num_speculative_tokens": mtp}))
     if r.get("ple_disabled"):

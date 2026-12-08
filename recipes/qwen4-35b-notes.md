@@ -79,3 +79,28 @@ DFlash2 K=7 and adaptive verification, i.e. ~1.6x ours. Remaining levers:
 - `--max-num-seqs`, KV pin and `gpu_memory_utilization` are untouched: at 0.80
   the model starts with 104.5 GiB free and the 10 GiB pin is far below what the
   box can hold (~40 GiB would be ~1.7M tokens).
+
+## DFlash2 on the FP8 35B (2026-12-08): works, not worth it at K=7
+
+Ported PR #72364 (aux hidden states) plus the method allowlist as the
+`qwen4-thor-dflash` mod; the drafter `RadixArk/Qwen4-35B-A3B-Dflash2`
+(0.7 GiB, 5 layers, block 8) then runs with `method: dflash` (the engine
+selects `DFlash2Speculator` from the draft architecture `DFlash2DraftModel`).
+
+llama-benchy d0, same box and recipe otherwise:
+
+| cell | MTP-3 | DFlash2 K=7 | DFlash2 K=4 |
+|---|---:|---:|---:|
+| pp2048 c1 / c2 / c4 | 2775 / 2562 / 3281 | 2829 / 2838 / 3379 | 2796 / 2739 / 3408 |
+| tg256 c1 | 42.4 | 28.0 +/- 17.3 | **48.5** |
+| tg256 c2 | 72.4 | 68.8 | 71.4 |
+| tg256 c4 | 122.4 | 93.1 | 117.9 |
+
+Acceptance is the problem: K=7 mean acceptance length 1.4-2.6, K=4 per-position
+rates 0.53 / 0.25 / 0.12 / 0.07 (avg 24-29%). The 5-layer drafter costs more
+than MTP-1 per step, so only a single stream at K=4 gains (+14% c1), while c4
+loses 4% and the c1 spread is large.  `enable_adaptive_verification`
+(`vllm/config/speculative.py`, DSpark-oriented) was not tried.
+
+The FP8 recipe stays on MTP-3; `recipes/qwen4-35b-fp8-dflash2.yaml` is kept for
+single-stream use and as the base for any acceptance work.
