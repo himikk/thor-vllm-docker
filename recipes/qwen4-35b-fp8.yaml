@@ -1,0 +1,53 @@
+# Recipe: Qwen4-35B-A3B official FP8 on Thor — accuracy/speed reference.
+#
+# Same shape as the NVFP4 trial (qwen4-35b-nvfp4.yaml) so the two can be
+# compared directly: same container name, port, context, MTP=3, BF16 KV and
+# 10 GiB KV pin.  The checkpoint is the official Qwen/Qwen4-35B-A3B-FP8
+# (56.1 GiB), the variant the Spark threads and Mjolnir's FP8 config use.
+#
+# No NVFP4-specific mods here: the weights are FP8, so the CuTeDSL/MXFP8
+# NVFP4 gates do not apply.  Keep the draft FULL CUDA graphs and, as with
+# NVFP4, the upstream PLE disk_offload staging.
+recipe_version: "1"
+name: qwen4-35b FP8 reference
+description: Qwen/Qwen4-35B-A3B-FP8, PLE disk_offload, MTP=3, BF16 KV, PIECEWISE
+
+model: Qwen/Qwen4-35B-A3B-FP8
+image: vllm-thor:latest
+container: vllm-thor-35b
+served_model_name: qwen4-35b
+mods: [qwen4-thor-spec-step]
+
+port: 8002
+bind: 0.0.0.0
+ctx: 262144
+seqs: 6
+gpu_mem: 0.80
+mtp: 3
+prefix_cache: true
+cudagraph: piecewise
+verify: false
+# The qwen4 engine parsers are what #72149 uses for this model family.
+tool_parser: qwen4
+reasoning_parser: qwen4
+
+env:
+  VLLM_MARLIN_USE_ATOMIC_ADD: "0"
+  THOR_SPEC_STEP_DRAFT_FULL_CG: "1"
+
+extra_args:
+  - --trust-remote-code
+  - --language-model-only
+  - --performance-mode throughput
+  - --optimization-level 3
+  - --async-scheduling
+  - --gdn-prefill-backend cutedsl
+  - --kv-cache-dtype bfloat16
+  - --mamba-cache-dtype bfloat16
+  - --mamba-ssm-cache-dtype bfloat16
+  - "--engram-config '{\"disk_offload\":true}'"
+  - -cc.cudagraph_num_of_warmups=5
+  - --kv-cache-memory-bytes 10737418240
+  - -cc.cudagraph_capture_sizes=[1,2,3,4,5,6,7,8,12,16,20,24]
+prep:
+  - sudo -n sysctl -w vm.drop_caches=3 || true

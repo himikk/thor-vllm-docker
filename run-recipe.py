@@ -170,8 +170,9 @@ def main() -> int:
         argv += ["--runner", "pooling"]
     else:
         argv += ["--enable-chunked-prefill",
-                 "--enable-auto-tool-choice", "--tool-call-parser", "qwen3_xml",
-                 "--reasoning-parser", "qwen3"]
+                 "--enable-auto-tool-choice",
+                 "--tool-call-parser", r.get("tool_parser", "qwen3_xml"),
+                 "--reasoning-parser", r.get("reasoning_parser", "qwen3")]
 
         if r.get("prefix_cache", False):
             argv.append("--enable-prefix-caching")

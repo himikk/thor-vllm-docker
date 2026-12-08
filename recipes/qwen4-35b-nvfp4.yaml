@@ -1,0 +1,62 @@
+# Recipe: Qwen4-35B-A3B (NVFP4 community quant) on Thor — first trial.
+#
+# Same qwen4_exp architecture family as Qwen3.8-Flash-Next, so the NVFP4
+# MoE/MXFP8 mods apply; the model has a vision tower (skipped by
+# --language-model-only) and a 160M-row NVFP4 PLE table (~14 GB) that has to
+# live on disk like the Flash-Next one.
+#
+# Checkpoint choice: RadixArk/Qwen4-35B-A3B-NVFP4 (20.5k downloads, the
+# checkpoint used in the Thor reference thread 391169 and by the Mjolnir
+# configs).  Reference numbers on Thor: c1 ~75-85 tok/s, c4 ~198 tok/s.
+#
+# This recipe deliberately starts without the Flash-Next draft-head mod (its
+# 47K-id draft vocabulary and 8-bit head paths were tuned on the 2560-wide
+# Flash-Next) and without the FlashInfer GDN kernel; add them once the base
+# config serves.  The 35B PLE table is FP8 (hf_quant_config.json), not NVFP4,
+# so the ple-cache slot pool does not apply; upstream disk_offload stages it.
+recipe_version: "1"
+name: qwen4-35b NVFP4 trial
+description: RadixArk/Qwen4-35B-A3B-NVFP4, CuTeDSL MoE, PLE slot cache, MTP=3, BF16 KV, PIECEWISE
+
+model: RadixArk/Qwen4-35B-A3B-NVFP4
+image: vllm-thor:latest
+container: vllm-thor-35b
+served_model_name: qwen4-35b
+mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic, qwen4-thor-spec-step]
+
+port: 8002
+bind: 0.0.0.0
+ctx: 262144
+seqs: 6
+gpu_mem: 0.80
+mtp: 3
+prefix_cache: true
+cudagraph: piecewise
+verify: false
+# The qwen4 engine parsers are what #72149 uses for this model family.
+tool_parser: qwen4
+reasoning_parser: qwen4
+
+env:
+  VLLM_MARLIN_USE_ATOMIC_ADD: "0"
+  THOR_MXFP8_TACTIC: "256:8"
+  THOR_SPEC_STEP_DRAFT_FULL_CG: "1"
+
+extra_args:
+  # The RadixArk repack ships encoding_qwen4.py; the qwen4 tokenizer mode
+  # needs it for native chat encoding (otherwise chat/completions = 400).
+  - --trust-remote-code
+  - --language-model-only
+  - --performance-mode throughput
+  - --optimization-level 3
+  - --async-scheduling
+  - --gdn-prefill-backend cutedsl
+  - --kv-cache-dtype bfloat16
+  - --mamba-cache-dtype bfloat16
+  - --mamba-ssm-cache-dtype bfloat16
+  - "--engram-config '{\"disk_offload\":true}'"
+  - -cc.cudagraph_num_of_warmups=5
+  - --kv-cache-memory-bytes 10737418240
+  - -cc.cudagraph_capture_sizes=[1,2,3,4,5,6,7,8,12,16,20,24]
+prep:
+  - sudo -n sysctl -w vm.drop_caches=3 || true

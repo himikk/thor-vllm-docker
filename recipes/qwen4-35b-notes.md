@@ -1,0 +1,81 @@
+# Qwen4-35B-A3B on Jetson AGX Thor — trial notes (2026-12-08)
+
+First look at the new 35B family on our stack. Same `qwen4_exp` architecture
+as Qwen3.8-Flash-Next, so the serving plumbing (MTP, PLE disk offload, QSA,
+GDN, draft CUDA graphs) is shared.
+
+## Checkpoints in the wild
+
+| checkpoint | size | downloads | used by |
+|---|---:|---:|---|
+| `Qwen/Qwen4-35B-A3B` (BF16) | 105.9 GiB | 133k | official base |
+| `Qwen/Qwen4-35B-A3B-FP8` | 56.1 GiB | 91k | official FP8; Spark threads, Mjolnir FP8 config |
+| `RadixArk/Qwen4-35B-A3B-NVFP4` | 43.7 GiB | 20.5k | Thor thread 391169, Mjolnir NVFP4 config |
+| `kenwaylabs/Qwen4-35B-A3B-NVFP4-FP8-Attn` | 42.4 GiB | 131 | Spark thread 391368 |
+| `RadixArk/Qwen4-35B-A3B-Dflash2` | 0.7 GiB | 42k | DFlash2 drafter only, pairs with a base model |
+| `Pilcothink/Qwen4-35B-A3B-int4-AutoRound` | 21.9 GB | 207 | thread 391253 (W4A16 gs128) |
+| `ChironCourseworks/Qwen4-35B-A3B-GB10Hybrid` | 61.4 GiB | 0 | thread 391329 (brand new) |
+
+We compared the two that make sense on Thor: the official FP8 and the
+community NVFP4.
+
+## Recipes
+
+`recipes/qwen4-35b-fp8.yaml` and `recipes/qwen4-35b-nvfp4.yaml` — same shape:
+
+- container `vllm-thor-35b`, port 8002, ctx 262144, `--max-num-seqs 6`, MTP 3,
+  BF16 KV and mamba caches, PIECEWISE target graphs, `--kv-cache-memory-bytes`
+  pinned to 10 GiB (440,753 tokens = 1.68x of the request limit), PLE
+  `--engram-config '{"disk_offload":true}'`, `--language-model-only`,
+  `--trust-remote-code`, `--gdn-prefill-backend cutedsl`.
+- **`--trust-remote-code` is required**: the RadixArk repack ships
+  `encoding_qwen4.py`, and without it every `chat/completions` call fails with
+  `400 The qwen4 tokenizer mode requires native chat encoding`. Raw
+  `/v1/completions` works either way, which is why manual probes passed.
+- **Parsers**: the 0.35 pin ships engine parsers under the name `qwen4`
+  (`vllm/tool_parsers/qwen4_engine_tool_parser.py`,
+  `vllm/reasoning/qwen4_engine_reasoning_parser.py`); #72149 uses them for this
+  family. `run-recipe.py` now takes `tool_parser` / `reasoning_parser` from the
+  recipe (defaults unchanged: `qwen3_xml` / `qwen3`), and both 35B recipes set
+  `qwen4`.
+- Mods: FP8 gets `qwen4-thor-spec-step`; NVFP4 adds `qwen4-thor-cutedsl` and
+  `qwen4-thor-mxfp8-tactic`. The PLE slot cache does **not** apply: the 35B PLE
+  table is FP8 in both checkpoints (`Qwen4ExpPLEFp8EmbeddingMethod`), not NVFP4.
+
+## Results (temperature 0, `--no-think`, single run each)
+
+| metric | NVFP4 | FP8 |
+|---|---:|---:|
+| GSM8K (200) | **97.5%** | 96.5% |
+| IFEval prompt (100) | 83.8% | **84.8%** |
+| IFEval instruction | 87.7% | **88.3%** |
+| Tool Eval (/100) | 85 (54/9/6) | **91 (60/6/3)** |
+| C1, 256 greedy tokens | **46.4** | 45.4 |
+| prefill 7K, s | **2.31** | 2.31 |
+| C4 aggregate | **119.9** | 115.7 |
+| KV tokens at 10 GiB pin | 440,753 | 440,753 |
+
+- The first NVFP4 run (cold page cache, `qwen3` parsers) measured C1 39.4,
+  prefill 3.04 s, C4 95.7 — a large warm-up effect, not a backend difference.
+  Warm, the two are within noise of each other.
+- Tool Eval on NVFP4 was 88 (qwen3 parsers) and 85 (qwen4), so the parser change
+  did not explain the gap; FP8 is consistently ahead by ~6 points. One
+  hypothesis is the RadixArk tokenizer repack, which we have not isolated.
+- MMLU could not run: the dataset download hits the current HF network
+  problems, and nothing is cached locally.
+
+## Where the speed goes next
+
+The Thor reference (thread 391169) reports 74.9 c1 / 197.7 c4 for NVFP4 with
+DFlash2 K=7 and adaptive verification, i.e. ~1.6x ours. Remaining levers:
+
+- `--moe-backend flashinfer_cutedsl` fails on this checkpoint: RadixArk is
+  `modelopt_mixed`, so the compressed-tensors gate our `qwen4-thor-cutedsl` mod
+  widens does not apply, and the unquantized MTP experts hit the SM110 check in
+  `fused_moe/oracle/unquantized.py`. Widening that gate is the obvious first
+  step for the NVFP4 path.
+- DFlash2 (`RadixArk/Qwen4-35B-A3B-Dflash2`, 0.7 GiB) + adaptive verification
+  (#71326) is what the reference recipe uses; stock MTP-3 gives ~85 c1 there.
+- `--max-num-seqs`, KV pin and `gpu_memory_utilization` are untouched: at 0.80
+  the model starts with 104.5 GiB free and the 10 GiB pin is far below what the
+  box can hold (~40 GiB would be ~1.7M tokens).
