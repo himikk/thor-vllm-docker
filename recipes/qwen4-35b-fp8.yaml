@@ -2,7 +2,7 @@
 #
 # Same shape as the NVFP4 trial (qwen4-35b-nvfp4.yaml) so the two can be
 # compared directly: same container name, port, context, MTP=3, BF16 KV and
-# 10 GiB KV pin.  The checkpoint is the official Qwen/Qwen4-35B-A3B-FP8
+# 15 GiB KV pin.  The checkpoint is the official Qwen/Qwen4-35B-A3B-FP8
 # (56.1 GiB), the variant the Spark threads and Mjolnir's FP8 config use.
 #
 # No NVFP4-specific mods here: the weights are FP8, so the CuTeDSL/MXFP8
@@ -14,11 +14,11 @@ description: Qwen/Qwen4-35B-A3B-FP8, PLE disk_offload, MTP=3, BF16 KV, PIECEWISE
 
 model: Qwen/Qwen4-35B-A3B-FP8
 image: vllm-thor:latest
-container: vllm-thor-35b
+container: vllm-thor
 served_model_name: qwen4-35b
 mods: [qwen4-thor-spec-step]
 
-port: 8002
+port: 8001
 bind: 0.0.0.0
 ctx: 262144
 seqs: 6
@@ -47,7 +47,10 @@ extra_args:
   - --mamba-ssm-cache-dtype bfloat16
   - "--engram-config '{\"disk_offload\":true}'"
   - -cc.cudagraph_num_of_warmups=5
-  - --kv-cache-memory-bytes 10737418240
+  # 15 GiB ~ 660K BF16 tokens (2.5x the 262144-token request limit), the
+  # Flash-Next pin scaled to this model: weights are 56 GiB, so the rest of
+  # the 0.80 budget stays free for activations and the host page cache.
+  - --kv-cache-memory-bytes 16106127360
   - -cc.cudagraph_capture_sizes=[1,2,3,4,5,6,7,8,12,16,20,24]
 prep:
   - sudo -n sysctl -w vm.drop_caches=3 || true

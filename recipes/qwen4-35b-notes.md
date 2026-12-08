@@ -104,3 +104,14 @@ loses 4% and the c1 spread is large.  `enable_adaptive_verification`
 
 The FP8 recipe stays on MTP-3; `recipes/qwen4-35b-fp8-dflash2.yaml` is kept for
 single-stream use and as the base for any acceptance work.
+
+## Served as the main model (2026-12-08)
+
+Per the Alibaba benchmark comparison the 35B is on par with Qwen3.8-Flash-Next,
+so it replaces it: `recipes/qwen4-35b-fp8.yaml` now runs in container `vllm-thor`
+on port **8001**, served name `qwen4-35b`, with the KV pool pinned at **15 GiB**
+(661,130 BF16 tokens = 2.52x the 262,144-token request limit).  Weights are
+56 GiB, so 0.80 leaves room for activations and the host page cache; a 32 GiB
+pin was tested and fits too (1,410,741 tokens) if more context is needed.
+
+MTP-3 sanity on the final config: C1 256 tokens 42.9 / 48.4 / 44.4 (mean 45.2).
