@@ -165,3 +165,19 @@ than FP8 at c12.
 Final choice: `seqs: 16` (best c16 at 349 tok/s; 24 slots peak at c24 but
 lose ~5% at c16), `chunked_tokens: 16384`, 32 GiB pin, MTP-3.  The FP8
 recipe got the same slot/capture bump (12 slots, captures to 64).
+
+## Tuned MoE config A/B (2026-12-09): no gain at our operating point
+
+`mods/qwen4-thor-moe-config` via `VLLM_TUNED_CONFIG_FOLDER`, log confirms the
+file is used for the unquantized (MTP) experts.  llama-benchy d0, tg256,
+seqs 16, 16K chunks, 32 GiB pin:
+
+| config | c8 | c12 | c16 |
+|---|---:|---:|---:|
+| stock (no file) | 230.3 | 268.6 | **349.2** |
+| H200 BF16 tuning | 224.7 | 284.1 | 341.2 |
+| GB10/Blackwell tuning | 230.8 | **287.7** | 334.9 |
+
+The tuned configs move throughput to c12 (+6-7%) but lose 2-4% at c16 and are
+neutral at c8.  Our real workload peaks at c8, so the stock config stays; the
+mod remains in the repo for the FP8 path or if we ever run at c12.
