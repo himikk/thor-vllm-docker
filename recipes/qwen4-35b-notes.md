@@ -181,3 +181,18 @@ seqs 16, 16K chunks, 32 GiB pin:
 The tuned configs move throughput to c12 (+6-7%) but lose 2-4% at c16 and are
 neutral at c8.  Our real workload peaks at c8, so the stock config stays; the
 mod remains in the repo for the FP8 path or if we ever run at c12.
+
+## DFlash2 K=3 on NVFP4 (2026-12-09): still behind MTP-3
+
+The Spark thread 391496 reports DFlash2 spec=3 at +23% on c8; on our box the
+same shape does not repay.  Benchy d0, tg256, seqs 16, 16K chunks, 32 GiB pin:
+
+| spec | c8 | c12 | c16 | acceptance (per draft) |
+|---|---:|---:|---:|---:|
+| MTP-3 | **230.3** | 268.6 | **349.2** | 55% |
+| DFlash2 K=3 | 222.4 | 275.3 | 327.9 | 35% / 25% |
+
+Mean acceptance length 1.75-2.04 against the thread's 2.31-2.48, so the
+drafter agrees less often here and its 5 layers cost more per step than MTP's
+single layer.  K=7 and K=4 measured earlier were worse still.  MTP-3 stays the
+default; `recipes/qwen4-35b-nvfp4-dflash2.yaml` is kept for reference.
