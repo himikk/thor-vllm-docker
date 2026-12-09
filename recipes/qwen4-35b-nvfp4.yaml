@@ -27,7 +27,7 @@ mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic, qwen4-thor-spec-step]
 port: 8001
 bind: 0.0.0.0
 ctx: 262144
-seqs: 24
+seqs: 16
 gpu_mem: 0.80
 mtp: 3
 # 16K prefill chunks: agentic prompts are prefill-bound and the default 8192

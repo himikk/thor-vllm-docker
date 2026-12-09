@@ -162,5 +162,6 @@ falls off one step later.  NVFP4 also carries 12.4 GiB more KV (32 GiB pin =
 1,410,741 tokens at 12 slots, 6.07x with no drafter) and prefills ~16% faster
 than FP8 at c12.
 
-Recipe now: `seqs: 24`, `chunked_tokens: 16384`, 32 GiB pin, MTP-3.  The FP8
+Final choice: `seqs: 16` (best c16 at 349 tok/s; 24 slots peak at c24 but
+lose ~5% at c16), `chunked_tokens: 16384`, 32 GiB pin, MTP-3.  The FP8
 recipe got the same slot/capture bump (12 slots, captures to 64).
