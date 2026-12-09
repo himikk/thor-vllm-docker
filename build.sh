@@ -15,13 +15,14 @@ declare -A REFS=(
     [torchvision]="v0.29.2"
     [torchaudio]="v2.11.1"
     [triton]="v3.8.0"
-    # vLLM v0.35.0 (2026-12-08 tag, commit 4cc0dd4cb), 23 commits past
-    # main@f5a4f7dd2 (2026-12-05).  The release is CI/KV-offload/ROCm/
-    # Transformers-backend work: none of the files our runtime patches or mods
-    # touch changed (verified with the compare file list: no qwen4_exp,
-    # models/config.py, kv_cache_planning, marlin_moe or spec_decode source),
-    # so every anchor and sha pin carries over unchanged.
-    # Earlier, over the v0.34.1rc0 pin this carried
+    # vLLM main@f5a4f7dd2 (2026-12-05).  Do NOT move to the v0.35.0 release:
+    # that tag forks from v0.35.0rc0 (2026-12-01) and is 302 commits behind
+    # this pin, so it lacks #71659 "[Model] Add Qwen4 MoE" -- Qwen4-35B-A3B
+    # then fails at startup with `model type qwen4_moe but Transformers does
+    # not recognize this architecture` (vLLM has no registry entry for it and
+    # HF Transformers never shipped a qwen4_moe config).  Wait for a release
+    # cut from main after 2026-12-04.
+    # Over the v0.34.1rc0 pin this carried
     # #58449 (fused draft metadata for the QSA side cache), the HC kernel
     # restructure (#70160/#70329/#70750), #62004 (ReplaySSM), #69244 and the
     # Qwen4 model registration (#71659) among the rest of main. It also pins
@@ -31,7 +32,7 @@ declare -A REFS=(
     # mtp.py and hyperconnection.py moved and were re-merged into
     # qwen4-thor-draft-head; patch_kv_unify_pad is now a no-op because
     # upstream pads the page itself.
-    [vllm]="4cc0dd4cb95e7cbe783e2532778520cfda95b914"
+    [vllm]="f5a4f7dd22f8dffb19d42c4c47365b21b886e2b0"
     [vllm_omni]="651b03225b69fe825525e1cfa00300fe856fcea0"
     # flashinfer v0.7.6.post1: the pin in vLLM f5a4f7dd2's requirements (the
     # sed in Dockerfile strips it; we build from source). Native SM110 support
