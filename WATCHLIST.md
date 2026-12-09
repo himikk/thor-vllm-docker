@@ -6,8 +6,9 @@ place. Context and status commentary live in the root `README.md`
 "as of" dates when you re-check.
 
 Last full sweep: **2026-12-08 06:40 UTC** (main HEAD `4fb7750de`; tags `v0.35.0rc0`, `v0.35.0rc1`, `v0.35.0rc2`)
-(`6b013f577`, 2026-12-01 18:27) and `v0.34.1rc0`).  We pin the tag
-`v0.34.1rc0` (`f2f9edca`, 2026-11-24) since 2026-11-28 and serve it since 11-29.
+(`6b013f577`, 2026-12-01 18:27) and `v0.34.1rc0`, `v0.35.0`).  We moved from
+`v0.34.1rc0` (`f2f9edca`, 2026-11-24) to main@f5a4f7dd2 and now pin the
+**`v0.35.0` release** (`4cc0dd4cb`, 2026-12-08); FlashInfer stays `v0.7.6.post1`.
 
 ## vLLM repo (vllm-project/vllm)
 
