@@ -196,3 +196,14 @@ Mean acceptance length 1.75-2.04 against the thread's 2.31-2.48, so the
 drafter agrees less often here and its 5 layers cost more per step than MTP's
 single layer.  K=7 and K=4 measured earlier were worse still.  MTP-3 stays the
 default; `recipes/qwen4-35b-nvfp4-dflash2.yaml` is kept for reference.
+
+## Next lever: the Rust frontend (2026-12-10)
+
+Spark thread 391684 (35B NVFP4, stock image + DFlash2) reports
+`VLLM_USE_RUST_FRONTEND=1` moving c10 from 272 to 354 tok/s (+30%) and
+prefill by 13-30% with no change to single-user speed.  Our image has the
+flag (`vllm/envs.py`), so it is one env var plus a restart to test at c8/c16
+on whichever pin we serve.  Their caveats: the Rust frontend rejects
+`--generation-config <path>` (use `--override-generation-config`), takes the
+stop token from the tokenizer and drops the checkpoint's second eos
+(248044), so the app's stop behaviour must be re-checked.
