@@ -207,3 +207,31 @@ on whichever pin we serve.  Their caveats: the Rust frontend rejects
 `--generation-config <path>` (use `--override-generation-config`), takes the
 stop token from the tokenizer and drops the checkpoint's second eos
 (248044), so the app's stop behaviour must be re-checked.
+
+## Generation consistency (2026-12-10)
+
+Measured on the FP8 35B (12 slots, MTP-3, temperature 0, greedy):
+
+| batch size | repeated runs identical? |
+|---|---|
+| 1 | yes |
+| 2 | yes |
+| 3 | yes |
+| 4 | **no** |
+| 8 | **no** |
+
+- Batch 4 is unstable even with **four identical prompts** (2 of 3 runs matched, the
+  third differed), so this is not data-dependent top-k tie-breaking in the QSA
+  indexer: some kernel used from batch 4 up is nondeterministic run to run
+  (atomics / split-K reduction).  Batches of 1-3 are byte-identical across runs.
+- Batch 2 and 3 produce the same answer, batch 1 a different one: the result is a
+  function of the batch shape, so an app can be reproducible by pinning the
+  concurrency it uses (<= 3 works today).
+- `VLLM_BATCH_INVARIANT=1` is not usable: the engine refuses to start with
+  `VLLM batch_invariant mode is not supported for GDN_ATTN` (the model's GDN
+  layers have no batch-invariant kernels).
+- Single-stream chat with tools is stable: 3/3 identical `get_weather` calls.
+- No looping in long generations (max 8-gram repeats 2 over 338 words).
+
+Next diagnostic: find the kernel that switches at batch 4 (`--moe-backend` and
+`--enforce-eager` A/B at batch 4, then GDN/linear split-K flags).
