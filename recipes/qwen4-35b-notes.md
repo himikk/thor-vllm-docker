@@ -139,3 +139,28 @@ Next levers (not yet measured): the missing tuned MoE config for
 `E=256,N=512,fp8_w8a8,block_shape=[128,128]` (default config today), an A/B of
 `--moe-backend`, and turning spec decode off at c12+ (verify compute grows with
 K while the draft acceptance does not).
+
+## High concurrency (2026-12-09): NVFP4 + 24 slots + 16K chunks
+
+Same benchy (d0, tg256) across the tuning sequence.  Aggregate tok/s:
+
+| config | c4 | c8 | c12 | c16 | c24 | c32 |
+|---|---:|---:|---:|---:|---:|---:|
+| FP8, 6 slots, 15 GiB, 8K chunks | 131.8 | 125.4 | - | 135.2 | - | - |
+| FP8, 12 slots, 15 GiB | 122.4 | 183.3 | 216.0 | 181.0 | - | - |
+| NVFP4, 12 slots, 32 GiB | 149.5 | 225.3 | 259.0 | 204.7 | - | - |
+| NVFP4, 12 slots, no spec decode | 123.3 | 191.2 | 230.8 | 178.6 | - | - |
+| NVFP4, 12 slots, 16K chunks | 149.4 | 234.1 | 271.9 | 213.9 | - | - |
+| NVFP4, 16 slots, 16K chunks | - | 230.3 | 268.6 | **349.2** | 261.0 | - |
+| NVFP4, 24 slots, 16K chunks | - | - | - | 330.2 | **339.4** | 286.9 |
+
+Findings: the 6-slot cap, not bandwidth, was the first ceiling (c16 doubles
+when slots are raised); spec decode helps at every concurrency (MTP-3 is
+12-21% ahead of no-spec even at c16); 16K prefill chunks add ~4-5%; the knee
+tracks the slot count (peak at c16 with 16 slots, at c24 with 24 slots) and
+falls off one step later.  NVFP4 also carries 12.4 GiB more KV (32 GiB pin =
+1,410,741 tokens at 12 slots, 6.07x with no drafter) and prefills ~16% faster
+than FP8 at c12.
+
+Recipe now: `seqs: 24`, `chunked_tokens: 16384`, 32 GiB pin, MTP-3.  The FP8
+recipe got the same slot/capture bump (12 slots, captures to 64).

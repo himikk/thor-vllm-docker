@@ -21,7 +21,7 @@ mods: [qwen4-thor-spec-step]
 port: 8001
 bind: 0.0.0.0
 ctx: 262144
-seqs: 6
+seqs: 12
 gpu_mem: 0.80
 mtp: 3
 prefix_cache: true
@@ -51,6 +51,6 @@ extra_args:
   # Flash-Next pin scaled to this model: weights are 56 GiB, so the rest of
   # the 0.80 budget stays free for activations and the host page cache.
   - --kv-cache-memory-bytes 16106127360
-  - -cc.cudagraph_capture_sizes=[1,2,3,4,5,6,7,8,12,16,20,24]
+  - -cc.cudagraph_capture_sizes=[1,2,3,4,5,6,7,8,12,16,20,24,28,32,40,48,56,64]
 prep:
   - sudo -n sysctl -w vm.drop_caches=3 || true
