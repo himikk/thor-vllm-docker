@@ -660,6 +660,25 @@ RUN --mount=type=cache,id=global-ccache,target=/root/.ccache \
     uv build --no-build-isolation --wheel . --out-dir=/workspace/wheels -v && \
     git rev-parse HEAD > /workspace/wheels/.commit
 
+# Rust API frontend (VLLM_USE_RUST_FRONTEND=1): the Python wheel does not ship
+# the `vllm-rs` binary, so build the cargo workspace here and hand the binary
+# to the runner stage.  The frontend is experimental upstream, but the Spark
+# measurements (thread 391684) show +30% at c10 for the 35B class of workload.
+ARG BUILD_RUST_FRONTEND=1
+RUN if [ "$BUILD_RUST_FRONTEND" = "1" ]; then \
+        apt-get update && \
+        apt-get install -y --no-install-recommends protobuf-compiler pkg-config libssl-dev && \
+        rm -rf /var/lib/apt/lists/* && \
+        curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable && \
+        . "$HOME/.cargo/env" && \
+        cd rust && \
+        cargo build --release --locked && \
+        install -Dm755 target/release/vllm-rs /workspace/wheels/vllm-rs && \
+        ls -l /workspace/wheels/vllm-rs; \
+    else \
+        : > /workspace/wheels/vllm-rs; \
+    fi
+
 # The qwen38next branch pulls in instanttensor (async-IO tensor loading);
 # no aarch64 wheel on PyPI, so build it here (builder has make/gcc) and ship
 # it alongside the vllm wheels. uv has neither `pip wheel` nor `pip download`
@@ -832,6 +851,10 @@ RUN --mount=type=bind,from=pytorch-export,target=/w/pt \
     python3 -c "import torch; print(f'PyTorch {torch.__version__} CUDA {torch.version.cuda}')" && \
     python3 -c "import triton; print(f'Triton {triton.__version__}')" && \
     python3 -c "import flashinfer; print(f'FlashInfer {flashinfer.__version__}')"
+
+# Rust frontend binary, built from rust/ in the vllm-builder stage; vLLM looks
+# for it at <site-packages>/vllm/vllm-rs when VLLM_USE_RUST_FRONTEND=1.
+COPY --from=vllm-export /vllm-rs /usr/local/lib/python3.12/dist-packages/vllm/vllm-rs
 
 # flashinfer 0.7.0's python wheel no longer ships the JIT-built ops; without a
 # jit-cache provider vLLM compiles them at startup, which needs nvcc — absent
