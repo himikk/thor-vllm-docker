@@ -115,3 +115,27 @@ on port **8001**, served name `qwen4-35b`, with the KV pool pinned at **15 GiB**
 pin was tested and fits too (1,410,741 tokens) if more context is needed.
 
 MTP-3 sanity on the final config: C1 256 tokens 42.9 / 48.4 / 44.4 (mean 45.2).
+
+## High concurrency: seqs 12, capture sizes to 64, bigger KV (2026-12-09)
+
+llama-benchy d0, tg256, same box:
+
+| conc | FP8, seqs 6, 15 GiB | FP8, seqs 12, 15 GiB | NVFP4, seqs 12, 32 GiB |
+|---|---:|---:|---:|
+| c4 | 131.8 | 122.4 (peak 157) | **149.5** (183) |
+| c8 | 125.4 | 183.3 (252) | **225.3** (299) |
+| c12 | - | 216.0 (339) | **259.0** (381) |
+| c16 | 135.2 | 181.0 (337) | **204.7** (378) |
+
+- The 6-slot cap was the first ceiling: c8/c16 queued behind it (TTFT 5-12 s).
+  With `seqs: 12` and capture sizes up to 64, FP8 gains +46% at c8.
+- NVFP4 wins the high-concurrency case by 22-25% and prefill by ~1.5x
+  (pp2048 c12 4771 vs 4107): the 43.7 GiB of weights leave more bandwidth and
+  the 32 GiB pin holds 1,410,741 BF16 tokens (5.38x of 262K).
+- Cost: Tool Eval 85 vs 91 (see the comparison above).  Recommendation: NVFP4
+  for a throughput-first server, FP8 when tool-calling accuracy matters.
+
+Next levers (not yet measured): the missing tuned MoE config for
+`E=256,N=512,fp8_w8a8,block_shape=[128,128]` (default config today), an A/B of
+`--moe-backend`, and turning spec decode off at c12+ (verify compute grows with
+K while the draft acceptance does not).

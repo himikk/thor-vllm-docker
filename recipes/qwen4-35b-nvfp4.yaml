@@ -20,14 +20,14 @@ description: RadixArk/Qwen4-35B-A3B-NVFP4, CuTeDSL MoE, PLE slot cache, MTP=3, B
 
 model: RadixArk/Qwen4-35B-A3B-NVFP4
 image: vllm-thor:latest
-container: vllm-thor-35b
+container: vllm-thor
 served_model_name: qwen4-35b
 mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic, qwen4-thor-spec-step]
 
-port: 8002
+port: 8001
 bind: 0.0.0.0
 ctx: 262144
-seqs: 6
+seqs: 12
 gpu_mem: 0.80
 mtp: 3
 prefix_cache: true
@@ -56,7 +56,9 @@ extra_args:
   - --mamba-ssm-cache-dtype bfloat16
   - "--engram-config '{\"disk_offload\":true}'"
   - -cc.cudagraph_num_of_warmups=5
-  - --kv-cache-memory-bytes 10737418240
-  - -cc.cudagraph_capture_sizes=[1,2,3,4,5,6,7,8,12,16,20,24]
+  # 32 GiB ~ 1.41M BF16 tokens: the NVFP4 weights are 43.7 GiB, so 0.80
+  # leaves ~54 GiB for KV plus activations.
+  - --kv-cache-memory-bytes 34359738368
+  - -cc.cudagraph_capture_sizes=[1,2,3,4,5,6,7,8,12,16,20,24,28,32,40,48,56,64]
 prep:
   - sudo -n sysctl -w vm.drop_caches=3 || true
