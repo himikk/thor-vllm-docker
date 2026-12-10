@@ -621,3 +621,24 @@ News as of 2026-10-16:
   measured above c4 (benchy d0: c4 88.6 tok/s aggregate), so the first step
   is a c6/c8 measurement with the current MTP=3.
 - A/B the local-inference-lab QAD checkpoint vs our AutoRound one.
+
+## transformers 5.25.1 costs Flash-Next ~5 Tool Eval points (2026-12-11)
+
+Same image (vLLM `f5a4f7dd2`), same recipe (`recipes/qwen38next-fp4-local.yaml`,
+all seven mods, screened head, canonical top-k off), 69 scenarios, 1 trial,
+parallel 4:
+
+| transformers | Tool Eval | benchy d0 c1 / c2 / c4 | pp2048 c1 |
+|---|---:|---|---:|
+| 5.25.1 (image default after the cap removal) | **83** | 39.0 / 55.5 / 86.8 | 2416 |
+| 5.20.2 (downgraded in the container) | **88** | - | - |
+
+The rendered prompt is byte-identical between the two versions, so the loss is
+behavioural: category K (Safety & Boundaries) 16/26 with four fails, two of
+them injection leaks (TC-34, TC-58), M (Autonomous Planning) 3/6 and I
+(Context & State) 15/20 -- plans started but not finished (TC-48/50/51/62),
+plus TC-42 adding parameters under `additionalProperties: false`.
+
+The Dockerfile now pins `transformers==5.20.2` explicitly (the old `<5.21`
+cap was removed on 2026-12-10 under the assumption that it was obsolete).
+Speed is unchanged within noise, so the pin costs nothing.
