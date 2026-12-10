@@ -775,10 +775,6 @@ FROM nvidia/cuda:13.2.1-runtime-ubuntu24.04 AS runner
 ARG BUILD_JOBS
 ARG OPT_FLASHINFER
 ARG OPT_INT8_LMHEAD
-# 1 = cap transformers at <5.21 (the old vllm-omni guard).  Off by default:
-# omni is disabled and vLLM itself allows transformers <5.26, so the newer
-# versions (which carry the qwen4 chat-template/tool fixes) are used.
-ARG PRE_TRANSFORMERS=0
 ARG PYTHON_VERSION=3.12
 
 ENV MAX_JOBS=${BUILD_JOBS} \
@@ -839,12 +835,7 @@ RUN --mount=type=bind,from=pytorch-export,target=/w/pt \
     --mount=type=bind,from=quant_kernels-export,target=/w/qk \
     --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
     set -e; \
-    OVERRIDE=""; \
-    if [ "$PRE_TRANSFORMERS" = "1" ]; then \
-        echo "transformers>=5.16.1,<5.21.0" > /tmp/tf-override.txt; \
-        OVERRIDE="--override /tmp/tf-override.txt"; \
-    fi; \
-    uv pip install $OVERRIDE \
+    uv pip install \
         /w/pt/torch-*.whl /w/pt/torchvision-*.whl /w/pt/torchaudio-*.whl \
         /w/tr/triton-*.whl \
         /w/cu/nvidia_cutlass-*.whl /w/cu/pycute-*.whl /w/cu/cutlass_library-*.whl \

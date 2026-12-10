@@ -98,10 +98,6 @@ WHEELS_DIR="./wheels"
 UPLOAD_WHEELS=false
 UPLOAD_ONLY=false
 UPLOAD_REBUILT=false
-# transformers cap is off: it only existed so vllm-omni (now
-# INSTALL_OMNI=0) could not downgrade transformers below 5.15; vLLM itself
-# allows <5.26, so let the pin resolve the newest supported version.
-PRE_TRANSFORMERS=false
 FULL_LOG=false
 BUILD_JOBS="8"
 GPU_ARCH_LIST="11.0a"
@@ -573,7 +569,6 @@ Usage: $0 [OPTIONS]
   --upload / --upload-only / --upload-rebuilt
 
   Misc:
-  --old-tf                       transformers<5
   --full-log                     --progress=plain
   --no-local-wheels              Don't prefer local wheels over downloads
   --network <net>
@@ -641,7 +636,6 @@ while [[ $# -gt 0 ]]; do
         --upload-only)    UPLOAD_ONLY=true; UPLOAD_WHEELS=true ;;
         --upload-rebuilt) UPLOAD_REBUILT=true ;;
 
-        --old-tf)          PRE_TRANSFORMERS=false ;;
         --full-log)        FULL_LOG=true ;;
         --no-local-wheels) USE_LOCAL_WHEELS=false ;;
         --cleanup)         CLEANUP_MODE=true ;;
@@ -660,10 +654,6 @@ done
 # ============================================================
 #  Special modes
 # ============================================================
-
-if [ "$IMAGE_TAG_SET" = false ] && [ "$PRE_TRANSFORMERS" = false ]; then
-    IMAGE_TAG="vllm-thor-old-tf"
-fi
 
 if [ "$CLEANUP_MODE" = true ]; then
     if [ "$DEEP_CLEAN" = true ]; then
@@ -812,7 +802,6 @@ refs:
 build_args:
   build_jobs: ${BUILD_JOBS}
   python_version: ${PYTHON_VERSION}
-  pre_transformers: ${PRE_TRANSFORMERS}
   vllm_prs: "${PRS[vllm]:-}"
   vllm_omni_prs: "${PRS[vllm_omni]:-}"
   opt_flashinfer: ${OPT_FLASHINFER}
@@ -826,13 +815,6 @@ RUNNER_CMD=(docker buildx build --builder "$BUILDX_BUILDER"
     --build-arg "OPT_FLASHINFER=$OPT_FLASHINFER"
     --build-arg "OPT_INT8_LMHEAD=$OPT_INT8_LMHEAD"
     --build-arg "FLASHINFER_VERSION=${REFS[flashinfer]#v}")
-
-# Always pass an explicit value (fixes silent --old-tf bug).
-if [ "$PRE_TRANSFORMERS" = true ]; then
-    RUNNER_CMD+=(--build-arg "PRE_TRANSFORMERS=1")
-else
-    RUNNER_CMD+=(--build-arg "PRE_TRANSFORMERS=0")
-fi
 
 # Override every -export stage so the runner consumes local wheels directly.
 mapfile -t runner_ctx < <(extra_contexts_for "")
