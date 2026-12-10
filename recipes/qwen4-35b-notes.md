@@ -235,3 +235,31 @@ Measured on the FP8 35B (12 slots, MTP-3, temperature 0, greedy):
 
 Next diagnostic: find the kernel that switches at batch 4 (`--moe-backend` and
 `--enforce-eager` A/B at batch 4, then GDN/linear split-K flags).
+
+## Rust API frontend A/B (2026-12-10)
+
+Image now ships the `vllm-rs` binary (built from `rust/` in the Dockerfile,
+`BUILD_RUST_FRONTEND=1`, copied to `<site-packages>/vllm/vllm-rs`).
+
+llama-benchy d0, tg256, FP8, 12 slots, 16K chunks, 15 GiB pin:
+
+| conc | Python frontend | Rust frontend |
+|---|---:|---:|
+| c8 | 201.2 | 205.7 (+2.2%) |
+| c12 | 256.0 | 267.0 (+4.3%) |
+| c16 | 189.8 | 199.9 (+5.3%) |
+
+Not the +30% reported on Spark (that setup also used DFlash2 K=7 and a different
+traffic mix), but consistently positive.
+
+**Blocker: the Rust frontend's chat path mis-assigns the answer.**  With the
+same request, Python returns `content` = the answer and `reasoning` = the
+thinking; Rust returns `content: null` and puts *everything*, including the
+final answer, into `reasoning`.  Passing
+`chat_template_kwargs: {"enable_thinking": false}` makes Rust return the answer
+in `content`, but that changes the model's behaviour (no thinking) and is not
+acceptable as a server-side default.  Tool calls are fine on both (3/3
+identical `get_weather` args).
+
+Decision: the Python frontend stays the default; `recipes/qwen4-35b-fp8-rust.yaml`
+is kept for a retest when upstream fixes the reasoning parser split.
