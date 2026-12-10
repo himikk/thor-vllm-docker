@@ -354,3 +354,47 @@ the GDN decode kernel are two of them, and switching both still leaves a ~25%
 divergence at batch 4 while costing ~5% throughput.  `VLLM_BATCH_INVARIANT`
 cannot help (GDN has no batch-invariant kernels).  Baseline stays; an app that
 needs byte-identical answers should keep concurrency <= 3.
+
+## Upstream: batch invariance for hybrid GDN models (issue #73173)
+
+vLLM issue **#73173** (opened 2026-12-10, open) reports exactly the behaviour we
+measure, on the same checkpoint (`Qwen/Qwen4-35B-A3B-FP8`) on GB10/sm_121:
+a request's output depends on what else is in the batch, only the first request
+of a wave matches the solo run bit for bit, and the first differences are at
+bf16 rounding level (MoE top-k routing and the Qwen4 indexer top-k then amplify
+them).  Their end-to-end numbers: c2/c3 -> 3/6 and 3/9 responses bit-identical,
+KLD 0.077-0.126 per non-identical response; deviations repeat as two or three
+fixed outcomes, which is exactly the "two alternating answers" we saw.
+
+Three sources, traced with per-module forward hooks:
+
+1. **GDN chunked prefill** (`fi_chunk_gated_delta_rule`, FlashInfer) is exact
+   only when the first part's length is a multiple of **64** (the kernel chunk
+   size); 3056/3088/3095/3096-token splits give 5-7e-3 relative error while
+   3072 is exact.  The carried state is bit-identical, the causal conv is exact;
+   in serving the split point depends on how the step's token budget is shared.
+2. **Dense bf16 projections depend on the number of rows in the step** (the
+   usual GEMM batch-shape dependence; rel 8.7e-4 between a 4096-row and a
+   3203-row step).  This is what `VLLM_BATCH_INVARIANT` is meant to remove.
+3. A **prefill that shares its step with a decode** takes a different causal-conv
+   path: `gdn_prefill_conv` is fused only when `num_decodes == 0`, otherwise
+   `causal_conv1d_fn` + `fused_post_conv_prep` run, and the GDN output already
+   differs (rel 5.5e-3 at row 2000 of a 40k prompt).
+
+`VLLM_BATCH_INVARIANT=1` cannot help: the engine refuses to start with
+`VLLM batch_invariant mode is not supported for GDN_ATTN` (the GDN backend does
+not report `supports_batch_invariance()`).
+
+Fix path upstream: **PR #69488** (GDN batch invariance via Triton) covers all
+three sources for qwen3-next/3.5 per its reviewer; two gaps stay open --
+FlashInfer GDN (decode-vs-prefill and preemption) and **qwen4 itself: its qsa,
+indexer and PLE backends still refuse batch-invariant mode**.  Also relevant:
+#70917 (RFC, per-request `SamplingParams(reproducible=True)`, prototype, ~5%
+throughput at 1% reproducible traffic) and #70043 (closed 2026-12-10, copies of
+a prompt in one batch differing through a prefix-cache write/read race, fixed
+by #70473).
+
+For us this explains why the canonical top-k mod fixes batch 8 but not batch 4,
+and why `mtp: 0`, the MoE backend and the linear backend changed nothing: the
+remaining divergence is the GDN/GEMM batch-shape sensitivity, which needs
+#69488 (or a later release that includes it) plus the qwen4 backend gaps closed.
