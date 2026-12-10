@@ -263,3 +263,24 @@ identical `get_weather` args).
 
 Decision: the Python frontend stays the default; `recipes/qwen4-35b-fp8-rust.yaml`
 is kept for a retest when upstream fixes the reasoning parser split.
+
+## Tool Eval stability and the transformers cap (2026-12-10)
+
+Full Tool Eval (69 scenarios) and hardmode (15) on the FP8 35B, one trial unless
+noted, benchmark client running `--parallel 4`:
+
+| transformers | full | hardmode |
+|---|---:|---:|
+| 5.20.2 (our old `<5.21` cap) | 91, 89 | 70, 63 |
+| 5.25.1 | 90 | 73 |
+
+- The full set is stable at 89-91; hardmode swings by 7 points between identical
+  runs.  The swing is the benchmark meeting our batch-composition
+  nondeterminism (batch >= 4 is not reproducible), so hardmode needs
+  `--parallel 1` or several trials before a difference means anything.
+- Parser A/B on the full set: `qwen3_xml`/`qwen3` 91, `qwen4`/`qwen4` 89.
+- The `<5.21.0` cap was a guard against vllm-omni's old `transformers<5.15` pin;
+  omni is disabled (`INSTALL_OMNI=0`) and vLLM allows `<5.26`, so the cap and
+  the whole `PRE_TRANSFORMERS` knob were removed (commits `faebe43`, `ae8a459`).
+  The rebuilt image installs 5.25.1; it is no worse than 5.20.2 and possibly
+  better on hardmode.
