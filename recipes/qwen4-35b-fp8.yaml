@@ -29,9 +29,9 @@ prefix_cache: true
 chunked_tokens: 16384
 cudagraph: piecewise
 verify: false
-# v0.35.0 dropped the user-facing `qwen4` parser names (the engine
-# parsers are internal now), so use the qwen3 family; measured equal or
-# better than qwen4 on NVFP4 (Tool Eval 88 vs 85).
+# A/B on the full Tool Eval (69 scenarios, 1 trial): qwen3_xml/qwen3 91,
+# qwen4/qwen4 89 -- the qwen3 family ships.  This pin still registers the
+# qwen4 engine parsers; the v0.35.0 image dropped them, hence the fallback.
 tool_parser: qwen3_xml
 reasoning_parser: qwen3
 
