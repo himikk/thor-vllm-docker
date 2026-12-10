@@ -284,3 +284,35 @@ noted, benchmark client running `--parallel 4`:
   the whole `PRE_TRANSFORMERS` knob were removed (commits `faebe43`, `ae8a459`).
   The rebuilt image installs 5.25.1; it is no worse than 5.20.2 and possibly
   better on hardmode.
+
+## Think token and the Rust frontend (2026-12-10)
+
+The chat template is identical under transformers 5.20.2 and 5.25.1: a
+"Reasoning effort is set to high." system header, tools as JSON inside
+`<tools>`, and a trailing `<|im_start|>assistant\n<think>`.
+
+On the **Python frontend** the split is correct: default returns
+`content: " 391"` + `reasoning: " 17*23 = 391."` (16 tokens), and both
+`chat_template_kwargs.enable_thinking=false` and `reasoning_effort=none`
+return the answer directly in `content` (4 tokens).
+
+On the **Rust frontend** the split depends on the parser name:
+- `reasoning_parser: qwen3` puts everything, including the final answer, into
+  `reasoning` with `content: null` ("17*23 = 391.391").
+- `reasoning_parser: qwen4` splits exactly like Python.
+So the frontend is fine; the qwen3 parser does not know this model's
+thinking-close token.
+
+Full Tool Eval (69 scenarios) and benchy d0 on the same image:
+
+| frontend | tool parser | reasoning parser | Tool Eval | c8 | c12 | c16 |
+|---|---|---|---:|---:|---:|---:|
+| Python | qwen3_xml | qwen3 | **91** | 201.2 | **256.0** | 189.8 |
+| Python | qwen4 | qwen4 | 89 | - | - | - |
+| Rust | qwen4 | qwen4 | 88 | **208.9** | 256.4 | **195.4** |
+| Rust | qwen3_xml | qwen4 | 88 | - | - | - |
+
+Decision: the Python frontend with `qwen3_xml`/`qwen3` stays the default
+(best accuracy); the Rust recipe now ships `qwen3_xml` + `qwen4` (correct
+think split) and is documented as the speed option (+3-4% at c8/c16 for
+about three Tool Eval points).
