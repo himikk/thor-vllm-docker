@@ -36,9 +36,11 @@ chunked_tokens: 16384
 prefix_cache: true
 cudagraph: piecewise
 verify: false
-# The qwen4 engine parsers are what #72149 uses for this model family.
-tool_parser: qwen4
-reasoning_parser: qwen4
+# v0.35.0 dropped the user-facing `qwen4` parser names (the engine
+# parsers are internal now), so use the qwen3 family; measured equal or
+# better than qwen4 on NVFP4 (Tool Eval 88 vs 85).
+tool_parser: qwen3_xml
+reasoning_parser: qwen3
 
 env:
   VLLM_MARLIN_USE_ATOMIC_ADD: "0"
