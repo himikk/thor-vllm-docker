@@ -398,3 +398,35 @@ For us this explains why the canonical top-k mod fixes batch 8 but not batch 4,
 and why `mtp: 0`, the MoE backend and the linear backend changed nothing: the
 remaining divergence is the GDN/GEMM batch-shape sensitivity, which needs
 #69488 (or a later release that includes it) plus the qwen4 backend gaps closed.
+
+## Long-context determinism: the QSA top-k is the source (2026-12-11)
+
+An 11K-token prompt (real question, greedy, 5 runs) was non-deterministic in
+every configuration tried -- no batch needed:
+
+| config | distinct answers |
+|---|---:|
+| chunk 4096 (multiple of 64), cutedsl | 5/5 |
+| chunk 4097, cutedsl | 5/5 |
+| chunk 4097, flashinfer GDN | 5/5 |
+| chunk 16384 / 32768 (single prefill step) | 5/5 and 4/5 |
+
+So neither the chunk boundary nor the GDN backend is the cause: above the
+indexer budget the QSA sparse indexer switches to the atomic radix top-k, and
+ties in the block scores make the selected set depend on thread scheduling
+(#54521).  Short prompts run the dense path and stay reproducible, which is
+why c1 looked stable before.
+
+**Fix**: our port of PR #67044 (`qwen4-thor-canonical-topk`,
+`THOR_DETERMINISTIC_SPARSE_TOPK=1`) canonicalises that top-k.  With it the same
+11K prompt gave **5/5 identical** answers.  Cost on the FP8 recipe:
+
+| | c8 | c12 | c16 | Tool Eval |
+|---|---:|---:|---:|---:|
+| baseline | 201.2 | 256.0 | 189.8 | 91 |
+| canonical top-k | 193.6 | 248.1 | 193.0 | 91 |
+
+~3% at c8/c12, noise at c16, accuracy unchanged, so the mod is enabled by
+default in `recipes/qwen4-35b-fp8.yaml`.  It does not fix batch >= 4 (the
+GDN/GEMM batch-shape sources from #73173 remain), but it makes single-request
+long-context output reproducible.

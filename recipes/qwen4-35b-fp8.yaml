@@ -16,7 +16,7 @@ model: Qwen/Qwen4-35B-A3B-FP8
 image: vllm-thor:latest
 container: vllm-thor
 served_model_name: qwen4-35b
-mods: [qwen4-thor-spec-step]
+mods: [qwen4-thor-spec-step, qwen4-thor-canonical-topk]
 
 port: 8001
 bind: 0.0.0.0
@@ -37,6 +37,9 @@ tool_parser: qwen4
 reasoning_parser: qwen4
 
 env:
+  # Canonical QSA top-k (PR #67044): restores reproducibility for long
+  # prompts, where the indexer switches to the atomic radix top-k.
+  THOR_DETERMINISTIC_SPARSE_TOPK: "1"
   VLLM_MARLIN_USE_ATOMIC_ADD: "0"
   THOR_SPEC_STEP_DRAFT_FULL_CG: "1"
 
