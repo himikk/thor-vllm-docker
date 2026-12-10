@@ -451,3 +451,21 @@ waves of four concurrent requests.
   ~15-20% throughput.  Strict reproducibility = concurrency 1 + no MTP.
 - Benchy with the cache off: c8 180.0 / c12 209.2 / c16 170.9 tok/s.  That
   overstates the loss: benchy reuses one corpus prefix, while the app does not.
+
+## DFlash instead of MTP? (2026-12-11, FP8)
+
+DFlash2 K=4 on the current FP8 baseline (prefix cache off, canonical top-k,
+12 slots, 15 GiB):
+
+| | MTP-3 | DFlash2 K=4 |
+|---|---:|---:|
+| c8 | 180.0 | 148.7 |
+| c12 | 209.2 | 174.1 |
+| c16 | 170.9 | 144.0 |
+| within-wave distinct (6 waves) | 2,2,2,2,2,2 | 1,1,1,1,2,2 |
+| cross-wave distinct | 3/6 | 3/6 |
+| KV tokens | 661,130 | 704,911 |
+
+DFlash keeps the four concurrent requests in one step more often (1/4 in four
+of six waves), but it is 18-20% slower and does not reduce the wave-to-wave
+variation.  MTP-3 stays; the DFlash recipes remain for the K=7 reference.
