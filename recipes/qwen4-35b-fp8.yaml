@@ -24,7 +24,10 @@ ctx: 262144
 seqs: 12
 gpu_mem: 0.80
 mtp: 3
-prefix_cache: true
+# Disabled: the measured hit rate on our workload is 0.002%, and a cache
+# hit takes a different compute path than a miss, which makes repeated
+# identical prompts return slightly different logits (see notes).
+prefix_cache: false
 # 16K prefill chunks: agentic prompts are prefill-bound (NVFP4 A/B: +4-5%).
 chunked_tokens: 16384
 cudagraph: piecewise

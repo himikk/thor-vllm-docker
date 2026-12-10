@@ -430,3 +430,24 @@ why c1 looked stable before.
 default in `recipes/qwen4-35b-fp8.yaml`.  It does not fix batch >= 4 (the
 GDN/GEMM batch-shape sources from #73173 remain), but it makes single-request
 long-context output reproducible.
+
+## Where the batch nondeterminism comes from (2026-12-11)
+
+Probe: four identical short prompts, greedy, first-token top-3 logprobs, six
+waves of four concurrent requests.
+
+- **Within a wave there are always 2 distinct vectors out of 4**, in every
+  configuration (with and without prefix caching, with and without MTP).  The
+  four requests are split across different scheduler steps, so their prefill
+  shapes differ -- this is batch composition, not a race inside one kernel.
+- Across waves: baseline 3 distinct of 6; `prefix_cache: false` 3 of 6;
+  `prefix_cache: false` + `mtp: 0` **1 of 6**.  So prefix caching (a hit takes
+  a different compute path than a miss) and MTP each add wave-to-wave
+  variation; with both off, repeated waves are identical.
+- `VLLM_LOG_BATCHSIZE_INTERVAL=1` cannot be used to watch the split: it breaks
+  CUDA graph capture (`cudaErrorStreamCaptureUnsupported`).
+- Decision: `prefix_cache: false` in the FP8 recipe (measured hit rate on the
+  real workload is 0.002%, and hits cost reproducibility); MTP stays for the
+  ~15-20% throughput.  Strict reproducibility = concurrency 1 + no MTP.
+- Benchy with the cache off: c8 180.0 / c12 209.2 / c16 170.9 tok/s.  That
+  overstates the loss: benchy reuses one corpus prefix, while the app does not.
