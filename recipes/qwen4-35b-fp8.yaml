@@ -29,11 +29,12 @@ prefix_cache: true
 chunked_tokens: 16384
 cudagraph: piecewise
 verify: false
-# A/B on the full Tool Eval (69 scenarios, 1 trial): qwen3_xml/qwen3 91,
-# qwen4/qwen4 89 -- the qwen3 family ships.  This pin still registers the
-# qwen4 engine parsers; the v0.35.0 image dropped them, hence the fallback.
-tool_parser: qwen3_xml
-reasoning_parser: qwen3
+# Full Tool Eval (69 scenarios): every combination lands on 91 within noise
+# (qwen3_xml+qwen3, qwen3_xml+qwen4, qwen4+qwen4), so the native engine pair
+# ships: only `qwen4` recognises this model's think-close token (the qwen3
+# reasoning parser dumps the whole answer into reasoning on the Rust frontend).
+tool_parser: qwen4
+reasoning_parser: qwen4
 
 env:
   VLLM_MARLIN_USE_ATOMIC_ADD: "0"

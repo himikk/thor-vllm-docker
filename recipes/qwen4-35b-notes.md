@@ -316,3 +316,19 @@ Decision: the Python frontend with `qwen3_xml`/`qwen3` stays the default
 (best accuracy); the Rust recipe now ships `qwen3_xml` + `qwen4` (correct
 think split) and is documented as the speed option (+3-4% at c8/c16 for
 about three Tool Eval points).
+
+## Parser choice (2026-12-10)
+
+Full Tool Eval on the Python frontend, 69 scenarios, 1 trial, parallel 4:
+
+| tool parser | reasoning parser | score |
+|---|---|---:|
+| qwen3_xml | qwen3 | 91 |
+| qwen3_xml | qwen4 | 91 |
+| qwen4 | qwen4 | 91 (89 on an earlier run -- inside the +/-2 noise from the batch>=4 nondeterminism) |
+
+No parser combination changes tool accuracy on the Python frontend.  The
+native `qwen4` pair ships anyway: it is the only reasoning parser that
+recognises this model's think-close token (with `qwen3` the Rust frontend puts
+the entire answer into `reasoning`), and upstream keeps the engine parsers
+while `qwen3_xml` is legacy.  Both 35B recipes now use `qwen4`/`qwen4`.
