@@ -98,7 +98,10 @@ WHEELS_DIR="./wheels"
 UPLOAD_WHEELS=false
 UPLOAD_ONLY=false
 UPLOAD_REBUILT=false
-PRE_TRANSFORMERS=true
+# transformers cap is off: it only existed so vllm-omni (now
+# INSTALL_OMNI=0) could not downgrade transformers below 5.15; vLLM itself
+# allows <5.26, so let the pin resolve the newest supported version.
+PRE_TRANSFORMERS=false
 FULL_LOG=false
 BUILD_JOBS="8"
 GPU_ARCH_LIST="11.0a"

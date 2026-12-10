@@ -775,7 +775,10 @@ FROM nvidia/cuda:13.2.1-runtime-ubuntu24.04 AS runner
 ARG BUILD_JOBS
 ARG OPT_FLASHINFER
 ARG OPT_INT8_LMHEAD
-ARG PRE_TRANSFORMERS=1
+# 1 = cap transformers at <5.21 (the old vllm-omni guard).  Off by default:
+# omni is disabled and vLLM itself allows transformers <5.26, so the newer
+# versions (which carry the qwen4 chat-template/tool fixes) are used.
+ARG PRE_TRANSFORMERS=0
 ARG PYTHON_VERSION=3.12
 
 ENV MAX_JOBS=${BUILD_JOBS} \
