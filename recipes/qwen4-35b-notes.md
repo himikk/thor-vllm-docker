@@ -332,3 +332,25 @@ native `qwen4` pair ships anyway: it is the only reasoning parser that
 recognises this model's think-close token (with `qwen3` the Rust frontend puts
 the entire answer into `reasoning`), and upstream keeps the engine parsers
 while `qwen3_xml` is legacy.  Both 35B recipes now use `qwen4`/`qwen4`.
+
+## What breaks determinism at batch >= 4 (2026-12-10)
+
+Batches of 1-3 are reproducible; 4 and up are not, even with four identical
+prompts in the batch, so the source is kernel-level (atomics / split-K), not
+input data.  Probes run on the FP8 35B, greedy, four identical prompts:
+
+| configuration | batch 4 | batch 8 | speed |
+|---|---|---|---|
+| baseline (`auto` MoE, MTP-3) | unstable (4 variants in 5 runs) | unstable | 247-256 tok/s c12 |
+| `--moe-backend triton` | unstable (3 variants) | unstable | 246 |
+| `mtp: 0` (no spec decode) | unstable (4 variants) | unstable | - |
+| `--linear-backend triton` | unstable (2 variants, alternating) | - | - |
+| `qwen4-thor-canonical-topk` | 4 of 5 identical | **stable** | - |
+| `VLLM_GDN_DECODE_KERNEL=triton` | 4 of 5 identical | 2 of 3 | - |
+| canonical + GDN triton | 6 of 8 identical | **stable** | **238 (-5%)** |
+
+So the nondeterminism is spread over several kernels: the QSA radix top-k and
+the GDN decode kernel are two of them, and switching both still leaves a ~25%
+divergence at batch 4 while costing ~5% throughput.  `VLLM_BATCH_INVARIANT`
+cannot help (GDN has no batch-invariant kernels).  Baseline stays; an app that
+needs byte-identical answers should keep concurrency <= 3.
