@@ -5,7 +5,7 @@ place. Context and status commentary live in the root `README.md`
 (Upstream Tracking) and `recipes/qwen38-flash-next-notes.md`. Update the
 "as of" dates when you re-check.
 
-Last full sweep: **2026-12-08 06:40 UTC** (main HEAD `4fb7750de`; tags `v0.35.0rc0`, `v0.35.0rc1`, `v0.35.0rc2`)
+Last full sweep: **2026-12-10 10:30 UTC** (main HEAD `d4167fa44`; tags `v0.35.0rc0`, `v0.35.0rc1`, `v0.35.0rc2`, `v0.35.0`)
 (`6b013f577`, 2026-12-01 18:27) and `v0.34.1rc0`, `v0.35.0`).  We moved from
 `v0.34.1rc0` (`f2f9edca`, 2026-11-24) to main@f5a4f7dd2 and now pin the
 **`v0.35.0` release** (`4cc0dd4cb`, 2026-12-08); FlashInfer stays `v0.7.6.post1`.
@@ -64,6 +64,9 @@ Last full sweep: **2026-12-08 06:40 UTC** (main HEAD `4fb7750de`; tags `v0.35.0r
 | #72272 MRV2/PCP: multi-module MTP speculative decoding | https://github.com/vllm-project/vllm/pull/72272 |
 | #72244 recipe: Qwen4-35B-A3B on RTX 5090 (NVFP4, 498K context, tool calls) | https://github.com/vllm-project/vllm/pull/72244 |
 | #72239 `--moe-backend b12x` crashes at startup on NVFP4 models with unquantized MTP (watch if we ever try b12x) | https://github.com/vllm-project/vllm/issues/72239 |
+| #73057 CuTe-DSL skinny GEMM on SM80 + Qwen4-35B-A3B plans (SM80 only, but the 35B GEMM path is being tuned upstream) | https://github.com/vllm-project/vllm/pull/73057 |
+| #72846 [Spec Decode][Qwen4Exp] avoid temporary MTP vocab allocations (touches nvidia/model.py + mtp.py -- re-merge our draft-head files on the next bump) | https://github.com/vllm-project/vllm/pull/72846 |
+| #72364 [Qwen4Exp] auxiliary hidden states for DSpark/DFlash (we already ported the model.py hunk into `qwen4-thor-dflash`; drop the mod once merged) | https://github.com/vllm-project/vllm/pull/72364 |
 | #72364 `[Model][SpecDecode] Enable auxiliary hidden states and DSpark/DFlash speculative decoding for Qwen4` (the drafter behind Mjolnir's 35B records; the one lever that could move Flash-Next decode a lot) | https://github.com/vllm-project/vllm/pull/72364 |
 | #71326 adaptive verification for Qwen3.8-Flash-Next (+29% throughput at c=64, +20% at c=128 with MTP K=4; AV is rejected today because the PLE short-conv and QSA indexer assume uniform decode query lengths) | https://github.com/vllm-project/vllm/pull/71326 |
 | #71343 fix `top_k_per_row_decode` row ends for (B, 1) seq_lens under MTP | https://github.com/vllm-project/vllm/pull/71343 |
@@ -75,8 +78,8 @@ Last full sweep: **2026-12-08 06:40 UTC** (main HEAD `4fb7750de`; tags `v0.35.0r
 ### FlashInfer
 
 v0.7.6 (2026-11-25) is what vLLM main pins and what we build; `v0.7.6.post1`
-(2026-12-04), `v0.7.7rc1` (2026-12-03) and `v0.7.7rc2` (2026-12-07) are out but
-vLLM has not moved.
+(2026-12-04), `v0.7.7rc1` (2026-12-03), `v0.7.7rc2` (2026-12-07),
+`v0.7.8rc1` and `v0.7.8rc2` (2026-12-10) are out but vLLM has not moved.
 Our flashinfer-side mod anchors (the two CuTe DSL MoE files) verified on the
 0.7.6 tree, and the SM110 GDN prefill kernel from 0.7.6 is what the
 `qwen4-thor-gdn-flashinfer` mod uses.  Keep the AOT provider in step:
@@ -241,7 +244,10 @@ PLE n-gram table (~20B) and an MTP drafter (~2B); ~57B total / 3B active.
 | [391154](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-in-one-click-on-a-spark-136-7-tok-s-on-math-106-5-on-code-the-full-1m-con/391154) | Spark/SGLang route: math 136.7, code 106.5, prose 50.5 tok/s, c16 220 tok/s, 24 agents 107 tok/s total |
 | [388002](https://forums.developer.nvidia.com/t/qwen4/388002) | running "Qwen4" thread (75 posts, active 12-07): RoPE-scaling debate -- a 1M vs 512K configured window changes quality at the same token count; mxfp4/mxfp8 safetensors quants reported better than GGUF |
 | [391253](https://forums.developer.nvidia.com/t/lets-optimize-qwen4-35b-a3b-on-a-single-dgx-spark/391253) | INT4-AutoRound optimization on one Spark: 21.85 GB weights, prefill 3750 tok/s, repo `gpdev-Pilcothink/DGX_Spark_vllm_Dockerfile` (0.34/Qwen4-35B-A3B); active 12-07 (19 posts): **dflash=3 loops in a session, restoring the spec-token count to the trained 8 steadies the reasoning at some acceptance cost** -- read before any DFlash work on ours |
-| [391684](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-on-one-dgx-spark-354-tok-s-at-c10-106-tok-s-100k-with-anti-loop-sampling-on-stock-vllm-image-dflash2-rust-frontend/391684) | 35B NVFP4 on Spark, 354 tok/s c10, 106 @100K: **`VLLM_USE_RUST_FRONTEND=1` took c10 from 272 to 354 (+30%), prefill +13-30%, c1 unchanged**; DFlash2 K=7 only (K=3 garbage at temp>0, block size 8), `--block-size 2304` for the QSA ring, anti-loop sampling via `--override-generation-config` |
+| [391684](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-on-one-dgx-spark-354-tok-s-at-c10-106-tok-s-100k-with-anti-loop-sampling-on-stock-vllm-image-dflash2-rust-frontend/391684) | 35B NVFP4 on Spark, 354 tok/s c10, 106 @100K, on the Rust frontend + DFlash2 K=7. **Measured on Thor: the Rust frontend is only +2-5% (FP8 c8 205.7 vs 201.2, c12 267 vs 256, c16 199.9 vs 189.8) and it puts the final answer into `reasoning` with `content: null`** (use `enable_thinking: false` to work around, or the Python frontend). Their extra settings: `--block-size 2304` for the QSA ring, anti-loop sampling via `--override-generation-config`. A reply links `jtoberling/qwen4recipes` (2026-12-09_Qwen4_RadixArk_fast) |
+| [391396](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-at-149-tok-s-on-one-dgx-spark-new-fast-mode-hibana-3-bit-experts/391396) | Hibana v1.7.0 "fast mode": 3-bit GPTQ experts + DFlash2 -> 149 tok/s single request (code 204, prose 129), 234 at c4; their plain vLLM mode stays 103 single / 288 at c8 (non-vLLM engine) |
+| [391709](https://forums.developer.nvidia.com/t/emerald-v0-5-0-on-rtx-spark-n1x-sm_121a-25-32-faster-qwen4-35b-a3b-nvfp4-decode-7-346-tok-s-prefill-with-zero-quality-loss/391709) | Emerald v0.5.0 (Windows-on-Arm, Basalt engine, sm_121a): +25-32% decode, 7,346 tok/s prefill (non-vLLM) |
+| [391749](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-1-bit-vq-21-26-gib-4-87-103-tok-s-on-dgx-spark/391749) | 1-bit VQ checkpoint: 21.26 GiB (4.87x smaller), 103 tok/s on Spark; quality unverified |
 | [391368](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-on-a-single-dgx-spark-100-2-tok-s-c1-284-2-c10-85-0-100k/391368) | 35B on one Spark, "3-patch Python recipe, zero custom CUDA": 100.2 tok/s c1, 284.2 c10, 85.0 @100K, prefill 5,842, 2.65M FP8 KV at 0.0247 KLD vs BF16; repo `Djordje-Stojanovic/dgx-spark-inferencetune` (also an eugr `spark-vllm-docker` recipe) -- the closest reference for the same UMA/Thor tricks |
 | [391329](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-single-dgx-spark-nvfp4-fp8-hybrid-with-mtp-86-tok-s-single-stream-12-sequences-at-262k-context/391329) | 35B "GB10Hybrid" checkpoint `ChironCourseworks/Qwen4-35B-A3B-GB10Hybrid`: 61.4 GiB (vs 105.8 BF16), 86 tok/s single stream, 12 sequences x 262K, 0.60 gpu_mem, MTP-2, plain `docker run` on `vllm/vllm-openai:qwen4` |
 | [391279](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-nvfp4-rust-engine-prefill-128k-261k-4-015-3-814-tok-s/391279) | Qwen4-35B-A3B-NVFP4 in a Rust engine: prefill 4,015 tok/s at 128k and 3,814 at 261k context (non-vLLM; the prefill ceiling on this silicon) |
