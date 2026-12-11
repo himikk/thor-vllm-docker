@@ -31,6 +31,3 @@ __pycache__/
 # Build logs
 *.log
 
-# Memory kit (state is machine-local; memory and handoffs are shared)
-.memory/state/*
-!.memory/state/.gitkeep

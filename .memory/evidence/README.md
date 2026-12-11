@@ -1,0 +1,11 @@
+# Evidence
+
+Template: `../templates/evidence.md`. One file per completed task:
+`YYYY-MM-DD-<task-slug>.md`, plus a row in the table below.
+
+A task may be marked `[x]` only after its evidence file exists and records commands and
+results — output excerpts and exit codes, not a retelling.
+
+| Date | Task | File |
+|------|------|------|
+| 2026-12-11 | Memory migration to the canonical `.memory/` layout | [2026-12-11-memory-migration.md](2026-12-11-memory-migration.md) |

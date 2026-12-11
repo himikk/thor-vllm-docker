@@ -1,54 +1,101 @@
-# Memory protocol (harness-independent)
+# Agent protocol
 
-This file is the **single source of truth** for how project documentation is kept in this
-repository. It does not depend on any agent product: Claude Code, OpenCode, Codex, Gemini CLI,
-Cursor or a human can all follow it. Harness-specific files (`AGENTS.md`, `CLAUDE.md`,
-`GEMINI.md`, `.cursor/rules/`) only point here — the ritual is never duplicated there.
+How an agent works with project memory: what to read at startup, how to record
+progress, how to end a session and how to hand over a stage. The root `AGENTS.md`
+points here; the layout and the layer table are in `README.md`.
 
-## Layout
+## 1. Initialization (mandatory, before any work)
 
-| Layer | Path | Purpose |
-|---|---|---|
-| Hot cache | `.memory/MEMORY.md` | dated one-line facts, injected/read at session start |
-| Hard rules | `.memory/rules/*.md` | constraints that always apply (promoted, never invented) |
-| Session notes | `.memory/handoffs/<topic>-YYYY-MM-DD.md` | what one session did and left for the next |
-| Deep memory | `.memory/knowledge/index.md` + `.memory/knowledge/concepts/*.md` | stable topic articles with rationale |
-| Project documents | `projects/<name>/` | tasks, decisions, research, materials |
-| Machine state | `.memory/state/` | hook/bookkeeping files, gitignored |
-| Archive | `.memory/archive/` | retired knowledge systems, never loaded or cited |
+Read in order:
 
-One project today: `projects/vllm-thor/` — its `README.md` is the map of where every class of
-document lives in THIS repository (existing paths are mapped, never moved).
+1. `STATE.md` — where we are now.
+2. `PLAN.md` — what we are doing and which task is next.
+3. `adr/README.md` — index of decisions; open individual ADRs if the task touches
+   that area.
+4. The last `YYYY-MM-DD-*.md` file in `journal/` (by name, descending) — where the
+   previous session stopped, open questions.
+   **Interruption check:** if the "Outcome" section is empty and the "Resume Point"
+   is filled in, the previous session was interrupted. `STATE.md` may be stale in
+   that case: the source of truth is the "Resume Point". Check the actual state of
+   the affected files (`git status` / `git diff`), report to the user, and with their
+   confirmation continue from the "Next action" in the **same** journal file (append
+   an entry "Session resumed YYYY-MM-DD").
 
-## Session start (any harness)
+On demand (do not read in full unless needed):
+- `notes/README.md` → the relevant note, if the topic overlaps with the task.
+- `archive/README.md` → stage archive, if historical context is needed ("why was it
+  done this way", "what has already been tried").
 
-Run `python3 scripts/memory-context.py` and read its output, or read the same three things
-manually:
+After reading, briefly (2–4 lines) tell the user: current stage, next task from the
+plan, known blockers. If the user's request diverges from `PLAN.md`, say so and ask
+whether to update the plan.
 
-1. `.memory/MEMORY.md` — the hot cache.
-2. The newest file in `.memory/handoffs/`.
-3. `projects/vllm-thor/BACKLOG.md` (task state) and `projects/vllm-thor/decisions-log.md`
-   (settled decisions), plus every file in `.memory/rules/`.
+## 2. During work
 
-## While working
+- **Session start**: create a journal file `journal/YYYY-MM-DD-<short-slug>.md` from
+  `templates/session.md`. When resuming an interrupted session, do not create a new
+  file — continue the existing one. If a file with that name already exists, add a
+  `-2` suffix.
+- **Plan tasks**: mark `[~]` when taking a task, `[x]` when done, `[-]` with a reason
+  when cancelled. Add new tasks to `PLAN.md` rather than keeping them in mind.
+- **Progress**: after every logical step (task closed, important finding, change of
+  direction) append an entry to the journal's "Log" section and **overwrite the
+  "Resume Point"**. Do not wait for the end of the session: it can break at any
+  moment. Test: another agent reading only the "Resume Point" must know what to do
+  next.
+- **Architecture decision** (technology, format, structure, contract, rejecting an
+  alternative) → a new ADR from `templates/adr.md` with `NNNN` = max + 1, plus a row
+  in `adr/README.md`. Never make significant decisions silently.
+- **Non-trivial knowledge** (workaround, unobvious command, bug cause, research
+  result) → a note in `notes/<topic>.md` + a row in `notes/README.md`.
+- **Evidence**: a task with a verifiable result (code, build, migration,
+  configuration) moves to `[x]` only after a file in `evidence/` per
+  `templates/evidence.md` + a row in `evidence/README.md`. Evidence holds output
+  excerpts and exit codes, not a retelling. Link it from `PLAN.md`.
+- Do not duplicate: the journal links to ADRs and notes instead of restating them.
 
-- Something worth keeping becomes **one dated line** in `.memory/MEMORY.md`
-  (`- [YYYY-MM-DD] fact`) and the agent says it saved it. No narratives there.
-- Session narratives go to `.memory/handoffs/`; stable topic rationale goes to
-  `.memory/knowledge/concepts/` — and only after the user approves promotion.
-- Project documents go to the paths mapped in `projects/vllm-thor/README.md`. Do not scaffold
-  `research/`, `materials/` or other folders before something is written into them.
-- A pattern seen on three or more distinct dates can be proposed as a rule
-  (`.memory/rules/*.md`) or a knowledge article. Nothing becomes a rule without the user's yes.
-- Facts change in one place and every place that cites them is fixed in the same change.
+## 3. Session end (mandatory when work is finished or the user says goodbye)
 
-## Session end
+1. Close the journal: fill in "Outcome", "Open Questions", "Next Steps"; replace the
+   "Resume Point" content with "Session finished, see Outcome".
+2. Update task statuses in `PLAN.md`.
+3. Overwrite `STATE.md` to reflect the actual state (date, "Last session", "Next step").
+4. If all stage tasks are done — archive the stage (see below).
+5. Tell the user which memory files were updated.
 
-Write `.memory/handoffs/<topic>-YYYY-MM-DD.md` from
-`.memory/handoffs/HANDOFF-TEMPLATE.md`: what was done, where things stand, memory updates, next
-steps, and an opening note for the next session.
+## 4. Stage transition (archiving)
 
-## Precedence
+1. Copy `PLAN.md` to `archive/YYYY-MM-DD-<stage-slug>.md` and append a "Stage results"
+   section (outcome, deviations from the plan, links to ADRs, journals and evidence).
+2. Create a stage-closure evidence file in `evidence/`.
+3. Add a row to `archive/README.md`.
+4. Create a new `PLAN.md` from `templates/plan.md` (agree the new stage goals with the
+   user).
+5. Update `STATE.md`.
 
-`.memory/rules/` > this protocol > the kit's upstream defaults. A harness adapter that contradicts
-the protocol is wrong; fix the adapter.
+## Rules
+
+- Dates are ISO `YYYY-MM-DD`; file names are latin, `kebab-case`.
+- Journal, ADR and archive entries are never rewritten retroactively; corrections go
+  in a new entry. Exception: the journal's "Resume Point".
+- Never write secrets, tokens or personal data into `.memory/`.
+- `.memory/` is a hidden directory: `rg` and some file trees skip it by default. Use
+  `rg --hidden` when searching inside it (`notes/search-hidden-directories.md`).
+- Write briefly and factually: memory is read by other agents with limited context.
+- Documentation language is English. Exception: the journal is written in the language
+  the user communicates in. Code, identifiers and commands stay as they are.
+
+## Directory hygiene
+
+- A new folder or document type in `.memory/` is added only via an ADR, together with
+  a row in the memory map in `README.md` and a mention in `AGENTS.md` when it changes
+  the startup read.
+- One fact, one place; everything else links to it. Duplicating content is forbidden.
+- Files are never deleted or renamed retroactively: obsolete material is marked
+  (`Superseded`, `Deprecated`, `[-]` with a reason). Deletion requires a reason
+  recorded in the session journal.
+- Do not create temporary files (`*.tmp`, `*.bak`, `*~`, drafts) in `.memory/`.
+- Growing files are split: `STATE.md` ≤ 80 lines, `AGENTS.md` ≤ 40 lines;
+  large topics get their own files in `notes/` or `adr/`.
+- Only Markdown belongs in the repository; logs, dumps and binary artifacts are not
+  committed, evidence contains excerpts only.

@@ -1,0 +1,29 @@
+# Plan: Stage 1 — Serving baseline and reproducibility
+
+**Started:** 2026-12-11
+**Goal:** Lock the current serving configuration as the measured baseline, and close the
+remaining reproducibility and documentation gaps.
+**Definition of done:** every serving recipe has current benchy and Tool Eval numbers taken
+with the pinned benchmark, the backlog items that can be closed are closed with evidence, and
+README/WATCHLIST cite the same numbers.
+
+## Tasks
+
+- [ ] **T-001** Re-run llama-benchy on the current FP8 knobs
+      (`--depth 0 --concurrency 8 12 16 --tg 256`) and append the numbers to
+      `recipes/qwen4-35b-notes.md` naming the config.
+- [ ] **T-002** Port the draft-head mod to Qwen4-35B: rebuild `draft_vocab_code_47232.npy`
+      from the 35B tokenizer, re-merge the pinned files, and A/B with Tool Eval `v3.1.0`
+      plus benchy.
+- [!] **T-003** Track upstream batch invariance for hybrid GDN (`#73173`, `#69488`); qwen4's
+      QSA/indexer/PLE still need separate work. Blocked upstream.
+- [!] **T-004** JetPack 7.2.2 / CUDA 13.2.2 when `nvidia/cuda:13.2.2-*` exists on Docker Hub.
+      Blocked by NVIDIA.
+- [ ] **T-005** Refresh `README.md` and `WATCHLIST.md` so their numbers cite tool-eval
+      `v3.1.0` and the current recipes.
+
+## Stage notes
+
+- Evidence for closed tasks goes to `evidence/` and is linked from the task line.
+- Tool Eval rule: `uvx --from git+https://github.com/SeraphimSerapis/tool-eval-bench.git@v3.1.0
+  tool-eval-bench … --parallel 1`; see `adr/0002-pin-the-benchmark-version.md`.
