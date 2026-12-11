@@ -751,8 +751,10 @@ and the version is recorded next to the number.
 |---|---|---|
 | c1, short prompt, 3 runs | identical | identical |
 | 11,103-token prompt, 3 runs | 2 distinct (one answered "800", two reasoned) | **3/3 identical** |
-| batch 4, identical prompts | 2 of 3 waves distinct | still distinct (batch-shape kernels) |
+| batch 2 and 3, identical prompts | stable | stable |
+| batch 4, identical prompts (6 waves) | 2 of 3 waves distinct | still distinct: 3 variants over 6 waves |
 | batch 4, mixed companions | distinct across waves | still distinct |
+| solo vs batch 4 | differ | differ |
 
 The 11K fix is the same one that made the 35B reproducible; batch >= 4 stays
 nondeterministic (GDN/GEMM batch-shape, upstream #73173).  Recipe now enables
