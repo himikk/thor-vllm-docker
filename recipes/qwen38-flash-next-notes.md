@@ -642,3 +642,49 @@ plus TC-42 adding parameters under `additionalProperties: false`.
 The Dockerfile now pins `transformers==5.20.2` explicitly (the old `<5.21`
 cap was removed on 2026-12-10 under the assumption that it was obsolete).
 Speed is unchanged within noise, so the pin costs nothing.
+
+## Accuracy regression timeline and the plan to find it (2026-12-11)
+
+Recorded Tool Eval (69 scenarios, parallel 4):
+
+| date | pin | Tool Eval | note |
+|---|---|---:|---|
+| 29.11 | `v0.34.1rc0` (`f2f9edca`) | **93.3 +/- 0.6** (3 trials) | best recorded |
+| 01.12 | `203b1554d` | **91.3** cutedsl / **91.7** flashinfer | bump cost ~2 |
+| 11.12 | `f5a4f7dd2` + transformers 5.25.1 | **83** | measured today |
+| 11.12 | `f5a4f7dd2` + transformers 5.20.2 | **88** (1 trial) | measured today |
+
+So the loss came in two steps: 93.3 -> ~91.7 on the 1 Dec bump, then -> 88 on the
+5 Dec pin (transformers 5.25.1 adds another 5 points and is now pinned back).
+
+Candidates in the two windows (all `qwen4_exp`, quality-relevant rather than pure
+perf):
+
+Window 1, 29.11 -> 01.12:
+- `cb9022f8` #70214 "Apply an online quantization target to the **lm_head**"
+  (27.11) -- our screened head and FP8 lm_head come from the draft-head overlay.
+- `87ccca3d` #69882 "Keep QSA cache layouts consistent across prefill and decode".
+- `94e09ea8` #58449 "fused draft metadata updates for the QSA side cache".
+- `12aa0b19` #70349 FP8 Q for QSA -- only with an fp8 KV cache, ours is bf16 (no-op).
+- `67102646` #69735 QSA prefill via FlashInfer on Blackwell -- likely a no-op on SM110.
+
+Window 2, 01.12 -> 05.12:
+- `f10d8e4c` #71999 "Pass quant_config to the MTP **lm_head**" (05.12) -- we run
+  `QWEN4EXP_MTP_DENSE_FP8=1`.
+- `44693d51` #71242 QSA raw-key ring aligned to a power of two.
+- `c1c04896` #71748 reject the FP8 QSA indexer cache below SM89 (no-op for us).
+- `937ab383` #71659 add Qwen4 MoE (a new class; should not touch Flash-Next).
+- `fb913c6e` #70979 move chat_params default merging into the renderer (05.12);
+  tool-eval runs `temperature=0`, so unlikely.
+
+Working hypothesis: the two lm_head quantization commits (#70214, #71999) interact
+with the draft-head overlay (screened head + FP8 MTP/HC), so the model is not
+"dumber", our quantization is applied on top of new upstream logic.
+
+Verification plan:
+1. Disable the overlay env features (`QWEN4EXP_LM_HEAD_SCREENED=0`,
+   `QWEN4EXP_MTP_DENSE_FP8=0`, `QWEN4EXP_DRAFT_HEAD_FP8=0`, `QWEN4EXP_HC_FP8=0`)
+   and run 3 trials.  ~93 means the overlay is the cause -> bisect the flags one by one
+   (screened head first).
+2. Otherwise bisect vLLM: rebuild on `203b1554d` (91.7) and on an intermediate
+   commit between 1 and 5 December to bracket the regression.
