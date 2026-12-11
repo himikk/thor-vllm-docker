@@ -23,6 +23,7 @@ moved; the map points at the existing paths (repo-root paths start with `/`).
 | Runtime mods (patches applied at container start) | `/mods/*/` | the agent |
 | Build-time patches | `/patches/` | the agent |
 | Tasks | `BACKLOG.md` (this folder) | the agent |
+| Decisions ledger | `decisions-log.md` (this folder) | the agent, on a decision |
 | Session handoffs | `/context/handoffs/<topic>-YYYY-MM-DD.md` | the agent |
 | Deep memory (concepts, rationale) | `/knowledge/` | the agent, on promotion |
 

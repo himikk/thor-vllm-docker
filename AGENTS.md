@@ -7,7 +7,8 @@ does not run the kit's Claude Code hooks, so the agent follows the ritual explic
 
 1. Read `.claude/memory/MEMORY.md` (the hot cache, dated facts).
 2. Read the newest file in `context/handoffs/` (the previous session's note).
-3. Read `projects/vllm-thor/BACKLOG.md` for the task state.
+3. Read `projects/vllm-thor/BACKLOG.md` for the task state and `projects/vllm-thor/decisions-log.md` for settled decisions.
+4. Read `.claude/rules/*.md` — the hard constraints.
 
 ## While working
 
