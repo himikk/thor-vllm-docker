@@ -688,3 +688,33 @@ Verification plan:
    (screened head first).
 2. Otherwise bisect vLLM: rebuild on `203b1554d` (91.7) and on an intermediate
    commit between 1 and 5 December to bracket the regression.
+
+### First bisect results (2026-12-11, night)
+
+Fast harness: 6 failing scenarios (TC-06, TC-34, TC-42, TC-48, TC-58, TC-62)
+run in 82 s, full set 69 scenarios in ~12 min.
+
+| config | full Tool Eval |
+|---|---:|
+| production (draft-head overlay, flashinfer GDN) | 88 |
+| production, GDN cutedsl | 86 |
+| no draft-head overlay (stock model.py/mtp.py) | 90 |
+| no overlay + revert #71999 (MTP lm_head quant_config) | 90 |
+| no overlay + revert #71242 (QSA ring) | 86 |
+| no overlay + revert #72079 (HC) | n/a -- the commit is not in our pin (no-op) |
+
+- The draft-head overlay is not the cause: removing it moves 88 -> 90, inside
+  the single-trial noise, and the 6-scenario subset is identical either way.
+- #71999 and #71242 are not the cause (reverts give 90 / 86 vs the 90 control).
+- #72079 landed after our pin, so the 82 measured for it was pure noise.
+- GDN prefill backend matters for individual scenarios but not in aggregate
+  (86 cutedsl vs 88 flashinfer on the full set).
+- Remaining difference to the 93.3 baseline is therefore earlier: the 29 Nov
+  stack was vLLM `f2f9edca` + **FlashInfer 0.7.4**, while the 1 Dec bump moved
+  FlashInfer to 0.7.6.  A `vllm-thor:rc0` image (worktree `/tmp/opencode/rc0`
+  at `5da4462`, `--rebuild-vllm --rebuild-flashinfer`) is building to test
+  whether 93.3 reproduces.
+
+The revert helper lives in `mods/qwen4-thor-revert-1205` (env flags
+`THOR_REVERT_QSA_RING` / `THOR_REVERT_MTP_QUANT` / `THOR_REVERT_HC`, sha256-guarded,
+no-op when the commit is absent).
