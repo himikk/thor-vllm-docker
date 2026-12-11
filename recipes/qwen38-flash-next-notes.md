@@ -718,3 +718,38 @@ run in 82 s, full set 69 scenarios in ~12 min.
 The revert helper lives in `mods/qwen4-thor-revert-1205` (env flags
 `THOR_REVERT_QSA_RING` / `THOR_REVERT_MTP_QUANT` / `THOR_REVERT_HC`, sha256-guarded,
 no-op when the commit is absent).
+
+## Benchmark-version trap (found 2026-12-11)
+
+The historic numbers were produced with `uvx git+https://github.com/SeraphimSerapis/tool-eval-bench.git`,
+i.e. whatever HEAD the repo had at the time: on 29 Nov that was **v3.1.0**
+(released 19 Nov).  Later runs used the long-installed local binary
+(`~/.local/share/uv/tools/tool-eval-bench`, package **2.0.3** from May/June),
+without checking the version.
+
+Same server, same scenario count (69 / 138 points), different tool version:
+
+| stack | tool 2.0.3 | tool v3.1.0 |
+|---|---:|---:|
+| rc0 image (`vllm-thor:rc0`: vLLM `f2f9edca`, FlashInfer 0.7.4, tf 5.20.2) | 85 | **94** (130/138) |
+
+So the "93.3 -> 88" regression was an artefact of comparing different
+benchmark versions; the 29 Nov baseline reproduces at 94 on the old stack.
+All measurements taken with 2.0.3 (35B: 91/89/90, Flash-Next: 83/86/88) are
+**not comparable** to the v3.1.x history and must be re-taken with a pinned
+tool version.  From now on every command pins the version:
+`uvx --from git+https://github.com/SeraphimSerapis/tool-eval-bench.git@v3.1.0 tool-eval-bench ...`
+and the version is recorded next to the number.
+
+## Flash-Next consistency after the fix (2026-12-11)
+
+| probe | before canonical top-k | after (`THOR_DETERMINISTIC_SPARSE_TOPK=1`) |
+|---|---|---|
+| c1, short prompt, 3 runs | identical | identical |
+| 11,103-token prompt, 3 runs | 2 distinct (one answered "800", two reasoned) | **3/3 identical** |
+| batch 4, identical prompts | 2 of 3 waves distinct | still distinct (batch-shape kernels) |
+| batch 4, mixed companions | distinct across waves | still distinct |
+
+The 11K fix is the same one that made the 35B reproducible; batch >= 4 stays
+nondeterministic (GDN/GEMM batch-shape, upstream #73173).  Recipe now enables
+the mod; cost measured on the 35B is ~3% decode.
