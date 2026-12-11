@@ -4,7 +4,7 @@
 
 **Updated:** 2026-12-11
 **Stage:** 1 — Serving baseline and reproducibility (see `PLAN.md`)
-**Last session:** `journal/2026-12-11-upstream-sweep.md`
+**Last session:** `journal/2026-12-11-benchy-baseline.md`
 
 ## What exists
 
@@ -33,4 +33,4 @@
 
 ## Next step
 
-- T-001: re-run llama-benchy on the current FP8 knobs and record the numbers.
+- T-005: refresh README/WATCHLIST to the v3.1.0 baseline (T-001 is closed: c8 168.7 / c12 200.8 / c16 173.3).

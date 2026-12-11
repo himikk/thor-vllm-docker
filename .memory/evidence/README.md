@@ -8,4 +8,5 @@ results — output excerpts and exit codes, not a retelling.
 
 | Date | Task | File |
 |------|------|------|
+| 2026-12-11 | Bench baseline on the current FP8 knobs (T-001) | [2026-12-11-benchy-fp8.md](2026-12-11-benchy-fp8.md) |
 | 2026-12-11 | Memory migration to the canonical `.memory/` layout | [2026-12-11-memory-migration.md](2026-12-11-memory-migration.md) |

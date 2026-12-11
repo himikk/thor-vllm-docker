@@ -504,3 +504,27 @@ the old benchmark); the Dockerfile pin was removed.
   cache off) so the two differ only in the checkpoint.
 - Batch >= 4 stays nondeterministic on every configuration (GDN/GEMM
   batch-shape kernels, upstream issue #73173).
+
+## Benchy baseline on the current FP8 knobs (2026-12-11)
+
+Config: 35B FP8, `seqs: 12`, canonical QSA top-k **on**, prefix cache **off**, 16K prefill
+chunks, 15 GiB KV pin (666,721 tokens), MTP-3, `transformers` 5.25.1.
+
+```
+uvx llama-benchy --base-url http://127.0.0.1:8001/v1 --served-model-name qwen4-35b \
+  --depth 0 --concurrency 8 12 16 --pp 2048 --tg 256 --latency-mode generation \
+  --enable-prefix-caching
+```
+
+| conc | tg256 mean | tg256 peak | pp2048 mean |
+|---|---:|---:|---:|
+| c8 | 168.7 | 250.7 | 3624 |
+| **c12** | **200.8** | **302.3** | 3922 |
+| c16 | 173.3 | 318.0 | 1618 |
+
+- c12 is the knee: c16 exceeds the 12-slot cap, so requests queue (prefill collapses to 1618
+  tok/s and TTFT grows).
+- Not directly comparable with the earlier c8 201 / c12 256 / c16 190: those were taken with
+  the prefix cache **on** and before the canonical top-k. With the cache off the client's
+  repeated prefix no longer hits, which is most of the difference; the canonical top-k itself
+  costs ~3% (measured separately).

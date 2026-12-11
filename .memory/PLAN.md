@@ -9,9 +9,10 @@ README/WATCHLIST cite the same numbers.
 
 ## Tasks
 
-- [ ] **T-001** Re-run llama-benchy on the current FP8 knobs
+- [x] **T-001** Re-run llama-benchy on the current FP8 knobs
       (`--depth 0 --concurrency 8 12 16 --tg 256`) and append the numbers to
-      `recipes/qwen4-35b-notes.md` naming the config.
+      `recipes/qwen4-35b-notes.md` naming the config. Evidence:
+      `evidence/2026-12-11-benchy-fp8.md` (c8 168.7 / c12 200.8 / c16 173.3).
 - [ ] **T-002** Port the draft-head mod to Qwen4-35B: rebuild `draft_vocab_code_47232.npy`
       from the 35B tokenizer, re-merge the pinned files, and A/B with Tool Eval `v3.1.0`
       plus benchy.
