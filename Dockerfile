@@ -827,10 +827,6 @@ RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
     uv pip install "apache-tvm-ffi<0.2" pandas
 
 # Install everything from per-stage mounts (overridable individually)
-# transformers is pinned to 5.20.2 on purpose: Qwen3.8-Flash-Next scores 88
-# on 5.20.2 and 83 on 5.25.1 (same image, 69 scenarios, single trial), and
-# the rendered prompt is byte-identical, so the loss is behavioural.
-# vLLM itself allows >=5.16.1,<5.26; this pin is ours.
 RUN --mount=type=bind,from=pytorch-export,target=/w/pt \
     --mount=type=bind,from=triton-export,target=/w/tr \
     --mount=type=bind,from=cutlass-export,target=/w/cu \
@@ -845,8 +841,7 @@ RUN --mount=type=bind,from=pytorch-export,target=/w/pt \
         /w/cu/nvidia_cutlass-*.whl /w/cu/pycute-*.whl /w/cu/cutlass_library-*.whl \
         /w/fi/flashinfer*.whl \
         /w/vl/vllm-*.whl /w/vl/instanttensor-*.whl \
-        /w/qk/vllm_quant_kernels*.whl \
-        "transformers==5.20.2" && \
+        /w/qk/vllm_quant_kernels*.whl && \
     python3 -c "import torch; print(f'PyTorch {torch.__version__} CUDA {torch.version.cuda}')" && \
     python3 -c "import triton; print(f'Triton {triton.__version__}')" && \
     python3 -c "import flashinfer; print(f'FlashInfer {flashinfer.__version__}')"
