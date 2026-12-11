@@ -10,3 +10,4 @@ Template: `../templates/adr.md`. The number of a new ADR = max + 1.
 | [0004](0004-canonical-qsa-topk.md) | Canonical QSA top-k is on in both serving recipes | Accepted | 2026-12-11 |
 | [0005](0005-let-vllm-resolve-transformers.md) | Let vLLM resolve `transformers`; no pin | Accepted | 2026-12-11 |
 | [0006](0006-one-memory-root-one-writer.md) | One memory root (`.memory/`) and one writer | Accepted | 2026-12-11 |
+| [0007](0007-defer-69488-port.md) | Do not port PR #69488's batch invariance now | Accepted | 2026-12-11 |
