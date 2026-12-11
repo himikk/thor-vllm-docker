@@ -528,3 +528,27 @@ uvx llama-benchy --base-url http://127.0.0.1:8001/v1 --served-model-name qwen4-3
   the prefix cache **on** and before the canonical top-k. With the cache off the client's
   repeated prefix no longer hits, which is most of the difference; the canonical top-k itself
   costs ~3% (measured separately).
+
+## Draft-head overlay on the 35B (2026-12-12)
+
+Enabled `mods/qwen4-thor-draft-head` with the 35B-specific reduced draft vocabulary
+(`assets/draft_vocab_code_47232_35b.npy`: 47,232 of 248,320 ids, 189,056 B, corpus coverage
+99.99%, special and byte tokens kept) plus `QWEN4EXP_DRAFT_HEAD_FP8`, `QWEN4EXP_MTP_DENSE_FP8`,
+`QWEN4EXP_HC_FP8`, `QWEN4EXP_LM_HEAD_SCREENED`, `QWEN4EXP_FP8_FORMAT=fp8_per_block`.
+
+| metric | baseline | draft-head |
+|---|---:|---:|
+| Tool Eval v3.1.0 (parallel 1) | 95 (1 trial) | **94 / 94** (2 trials, 130/138) |
+| c1, 256 greedy tokens | ~45 | **61-64** |
+| benchy tg256 c1 | - | 67.3 (peak 77) |
+| benchy tg256 c8 | 168.7 (peak 250.7) | **200.6 (peak 267)** |
+| pp2048 c8 | 3624 | 3733 |
+
+- Startup lines: `[screened-head] lm_head 248320 x 2048: FP8 screen ready`, `[draft-head] MTP
+  draft vocabulary: 47232 of 248320 ids`, `[draft-head] draft_head: online fp8_per_block
+  (47232 x 2048)`.
+- Acceptance falls (~55% -> 42-44%, mean acceptance length ~2.3): the speedup comes from a
+  cheaper step, not from better guesses.
+- KV pool unchanged (666,721 tokens).
+- The vocabulary is tokenizer-specific; rebuilding it needs the NemoClaw
+  `build_draft_vocab.py` patched for `trust_remote_code=True` (Qwen4Tokenizer).

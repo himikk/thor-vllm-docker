@@ -4,15 +4,16 @@
 
 **Updated:** 2026-12-11
 **Stage:** 1 — Serving baseline and reproducibility (see `PLAN.md`)
-**Last session:** `journal/2026-12-11-benchy-baseline.md`
+**Last session:** `journal/2026-12-12-draft-head-35b.md`
 
 ## What exists
 
 - Jetson AGX Thor vLLM image (`vllm-thor:latest`, vLLM `0.35.0rc1.dev302+gf5a4f7dd2`,
   FlashInfer `0.7.6.post1`, torch 2.14.0) with recipes, runtime mods and build patches.
 - Serving: **Qwen4-35B-A3B FP8** in container `vllm-thor`, port 8001, health 200.
-  Canonical QSA top-k on, prefix cache off, `qwen4`/`qwen4` parsers, `seqs: 12`, MTP-3,
-  KV 666,721 tokens (15 GiB pin).
+  Canonical QSA top-k on, prefix cache off, `qwen4`/`qwen4` parsers, `seqs: 8`, MTP-3,
+  draft-head overlay on (FP8 heads/HC, 47,232-id draft vocab, screened lm_head),
+  KV 666,721 tokens (15 GiB pin). c1 61-64 tok/s, c8 200.6 tok/s, Tool Eval 94.
 - Accuracy on the pinned benchmark (tool-eval `v3.1.0`, `--parallel 1`): 35B FP8 **95**,
   35B NVFP4 93, Flash-Next 93; the 29 Nov stack rebuild scores 94 — no regression.
 - Reproducibility: single requests and batches 2-3 are byte-identical; batch ≥ 4 is not.
@@ -33,4 +34,4 @@
 
 ## Next step
 
-- T-005: refresh README/WATCHLIST to the v3.1.0 baseline (T-001 is closed: c8 168.7 / c12 200.8 / c16 173.3).
+- T-005: refresh README/WATCHLIST to the v3.1.0 baseline and the new draft-head numbers.

@@ -16,12 +16,12 @@ model: Qwen/Qwen4-35B-A3B-FP8
 image: vllm-thor:latest
 container: vllm-thor
 served_model_name: qwen4-35b
-mods: [qwen4-thor-spec-step, qwen4-thor-canonical-topk]
+mods: [qwen4-thor-spec-step, qwen4-thor-canonical-topk, qwen4-thor-draft-head]
 
 port: 8001
 bind: 0.0.0.0
 ctx: 262144
-seqs: 12
+seqs: 8
 gpu_mem: 0.80
 mtp: 3
 # Disabled: the measured hit rate on our workload is 0.002%, and a cache
@@ -40,6 +40,14 @@ tool_parser: qwen4
 reasoning_parser: qwen4
 
 env:
+  # Draft-head overlay (draft vocab, FP8 draft head, FP8 MTP/HC, screened lm_head):
+  # c1 45 -> 62, c8 168.7 -> 200.6 tok/s at Tool Eval 95 -> 94 (two trials).
+  QWEN4EXP_FP8_FORMAT: "fp8_per_block"
+  QWEN4EXP_MTP_DENSE_FP8: "1"
+  QWEN4EXP_HC_FP8: "1"
+  QWEN4EXP_DRAFT_VOCAB: "/opt/mods/qwen4-thor-draft-head/assets/draft_vocab_code_47232_35b.npy"
+  QWEN4EXP_DRAFT_HEAD_FP8: "1"
+  QWEN4EXP_LM_HEAD_SCREENED: "1"
   # Canonical QSA top-k (PR #67044): restores reproducibility for long
   # prompts, where the indexer switches to the atomic radix top-k.
   THOR_DETERMINISTIC_SPARSE_TOPK: "1"
