@@ -735,6 +735,10 @@ Same server, same scenario count (69 / 138 points), different tool version:
 
 So the "93.3 -> 88" regression was an artefact of comparing different
 benchmark versions; the 29 Nov baseline reproduces at 94 on the old stack.
+
+With the same v3.1.0 the current production stack (vLLM `f5a4f7dd2`
++ FlashInfer 0.7.6.post1, transformers 5.20.2) scores **93** (128/138)
+against rc0's 94 -- parity within single-trial noise.  No regression.
 All measurements taken with 2.0.3 (35B: 91/89/90, Flash-Next: 83/86/88) are
 **not comparable** to the v3.1.x history and must be re-taken with a pinned
 tool version.  From now on every command pins the version:
