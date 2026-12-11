@@ -5,8 +5,8 @@ alwaysApply: true
 ---
 
 This repository keeps its documentation through a harness-independent protocol at
-`memory/PROTOCOL.md`. Follow it.
+`.memory/PROTOCOL.md`. Follow it.
 
 At the start of a task run `python3 scripts/memory-context.py` (hot cache, newest handoff,
-hard rules, active backlog). At the end write `context/handoffs/<topic>-YYYY-MM-DD.md`.
-Facts go into `memory/MEMORY.md` as dated one-line entries; narratives go to handoffs.
+hard rules, active backlog). At the end write `.memory/handoffs/<topic>-YYYY-MM-DD.md`.
+Facts go into `.memory/MEMORY.md` as dated one-line entries; narratives go to handoffs.

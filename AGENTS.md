@@ -1,7 +1,7 @@
 # AGENTS.md — adapter for OpenCode / Codex / generic AGENTS.md readers
 
 This repository keeps its documentation through a harness-independent protocol.
-**Read `memory/PROTOCOL.md` and follow it.** Nothing about the ritual lives here except the
+**Read `.memory/PROTOCOL.md` and follow it.** Nothing about the ritual lives here except the
 pointer, so every harness stays in sync.
 
 At session start, run:
@@ -10,12 +10,12 @@ At session start, run:
 python3 scripts/memory-context.py
 ```
 
-It prints the hot cache (`memory/MEMORY.md`), the newest handoff, the hard rules and the active
+It prints the hot cache (`.memory/MEMORY.md`), the newest handoff, the hard rules and the active
 backlog — the same context every other harness gets.
 
-At session end, write `context/handoffs/<topic>-YYYY-MM-DD.md` from the template.
+At session end, write `.memory/handoffs/<topic>-YYYY-MM-DD.md` from the template.
 
-## Project rules (non-negotiable, mirrored in `memory/rules/`)
+## Project rules (non-negotiable, mirrored in `.memory/rules/`)
 
 - **Builds**: the user runs `./build.sh`; the agent prepares the change, commits it and asks,
   unless the user explicitly says to build.

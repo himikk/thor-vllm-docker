@@ -2,8 +2,8 @@
 
 **Current state:** 35B FP8 (`vllm-thor:latest`, port 8001) serves with canonical QSA top-k, prefix cache off, `qwen4` parsers, 12 slots; accuracy 95 on tool-eval v3.1.0. Next: re-bench the current knobs, then the draft-head port.
 
-**Agent writes this file.** Dated lines only; session narratives go to `context/handoffs/`.
-Protocol: `memory/PROTOCOL.md` (same for every harness).
+**Agent writes this file.** Dated lines only; session narratives go to `.memory/handoffs/`.
+Protocol: `.memory/PROTOCOL.md` (same for every harness).
 
 ---
 
@@ -18,4 +18,5 @@ Protocol: `memory/PROTOCOL.md` (same for every harness).
 - [2026-12-10] image builds are run by the user (`./build.sh --rebuild-vllm`); mods apply at container start and need no rebuild.
 - [2026-12-10] `VLLM_USE_RUST_FRONTEND=1` works but is only +2-5% on Thor and mis-assigns `content`/`reasoning` with the `qwen3` reasoning parser — Python frontend stays default.
 - [2026-11-16] repo purpose: vLLM (Thor/sm_110a) image + recipes + mods for Qwen3.8-Flash-Next and Qwen4-35B-A3B.
-- [2026-12-11] documentation is harness-independent: one protocol `memory/PROTOCOL.md`, thin adapters (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/`), and `scripts/memory-context.py` for the session-start dump.
+- [2026-12-11] documentation is harness-independent: one protocol `.memory/PROTOCOL.md`, thin adapters (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/`), and `scripts/memory-context.py` for the session-start dump.
+- [2026-12-11] memory consolidated under `.memory/` (protocol, cache, rules, knowledge, handoffs, archive); old `.claude/`, root `memory/`, `knowledge/`, `context/handoffs/` archived in `.memory/archive/`.

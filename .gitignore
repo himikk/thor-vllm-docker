@@ -32,5 +32,5 @@ __pycache__/
 *.log
 
 # Memory kit (state is machine-local; memory and handoffs are shared)
-memory/state/*
-!memory/state/.gitkeep
+.memory/state/*
+!.memory/state/.gitkeep

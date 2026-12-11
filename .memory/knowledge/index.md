@@ -1,8 +1,8 @@
 # Knowledge — Topical reference index
 
-`knowledge/concepts/` is the **facts + rationale** layer. Topic-oriented articles that explain *what* and *why*.
+`.memory/knowledge/concepts/` is the **facts + rationale** layer. Topic-oriented articles that explain *what* and *why*.
 
-**Agent writes these.** The agent distils articles from the date-tagged patterns in `.claude/memory/MEMORY.md` during `/memory-kit:close-session` once enough observations accumulate around a single topic.
+**Agent writes these.** The agent distils articles from the date-tagged patterns in `.claude/.memory/MEMORY.md` during `/memory-kit:close-session` once enough observations accumulate around a single topic.
 
 ---
 
@@ -13,7 +13,7 @@
 - A future-you would benefit from reading the rationale instead of re-deriving it
 
 **Not** for:
-- Short cross-session patterns → `.claude/memory/MEMORY.md`
+- Short cross-session patterns → `.claude/.memory/MEMORY.md`
 - Mechanical constraints → `.claude/rules/*.md`
 - Per-project tasks, research, decisions, client materials → `projects/<name>/` (its `README.md` is the map)
 
@@ -50,8 +50,8 @@ A new fact goes INTO the body of its topic section with a short date tag (`[sinc
 
 | Layer | Answers | Scope | Example entry |
 |---|---|---|---|
-| `knowledge/concepts/` | «what is X, why is it the way it is» | Facts + rationale | «our typography scale: 43 paired sub-tokens, reasoning per level» |
-| `.claude/memory/MEMORY.md` | «short patterns noticed recently» | Date-tagged one-liners | «[2026-04-24] user prefers plain prose in status updates» |
+| `.memory/knowledge/concepts/` | «what is X, why is it the way it is» | Facts + rationale | «our typography scale: 43 paired sub-tokens, reasoning per level» |
+| `.claude/.memory/MEMORY.md` | «short patterns noticed recently» | Date-tagged one-liners | «[2026-04-24] user prefers plain prose in status updates» |
 | `.claude/rules/*.md` | «what must always / never happen» | Mechanical constraints | «never send a client invoice without the signed scope attached» |
 
 Same fact can surface at different layers in its lifecycle: observation in conversation → dated pattern in MEMORY → article in knowledge → enforceable rule. Promotion is agent-driven, always on `/memory-kit:close-session`, always with user verbal confirmation.

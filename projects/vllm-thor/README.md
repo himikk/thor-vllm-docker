@@ -24,8 +24,8 @@ moved; the map points at the existing paths (repo-root paths start with `/`).
 | Build-time patches | `/patches/` | the agent |
 | Tasks | `BACKLOG.md` (this folder) | the agent |
 | Decisions ledger | `decisions-log.md` (this folder) | the agent, on a decision |
-| Hard rules | `/memory/rules/*.md` | the agent, only after promotion |
-| Session handoffs | `/context/handoffs/<topic>-YYYY-MM-DD.md` | the agent |
+| Hard rules | `/.memory/rules/*.md` | the agent, only after promotion |
+| Session handoffs | `/.memory/handoffs/<topic>-YYYY-MM-DD.md` | the agent |
 | Deep memory (concepts, rationale) | `/knowledge/` | the agent, on promotion |
 
 ## Current state

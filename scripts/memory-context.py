@@ -2,9 +2,9 @@
 """Print the session-start context for any agent harness.
 
 Reads the harness-independent memory layout and prints:
-  1. the hot cache (memory/MEMORY.md),
+  1. the hot cache (.memory/MEMORY.md),
   2. the newest handoff (first 60 lines),
-  3. hard rules from memory/rules/,
+  3. hard rules from .memory/rules/,
   4. the active half of the project backlog.
 
 Usage: python3 scripts/memory-context.py [--project vllm-thor] [--max-handoff-lines N]
@@ -29,7 +29,7 @@ def read(path: pathlib.Path, limit: int | None = None) -> str:
 
 
 def newest_handoff() -> pathlib.Path | None:
-    folder = ROOT / "context" / "handoffs"
+    folder = ROOT / ".memory" / "handoffs"
     if not folder.exists():
         return None
     notes = [p for p in folder.glob("*.md") if p.name != "HANDOFF-TEMPLATE.md"]
@@ -51,8 +51,8 @@ def main() -> int:
     ap.add_argument("--max-handoff-lines", type=int, default=60)
     args = ap.parse_args()
 
-    print("=== HOT CACHE (memory/MEMORY.md) ===")
-    print(read(ROOT / "memory" / "MEMORY.md"))
+    print("=== HOT CACHE (.memory/MEMORY.md) ===")
+    print(read(ROOT / ".memory" / "MEMORY.md"))
 
     print("\n=== NEWEST HANDOFF ===")
     note = newest_handoff()
@@ -62,7 +62,7 @@ def main() -> int:
         print(f"# {note.relative_to(ROOT)}")
         print(read(note, args.max_handoff_lines))
 
-    rules = sorted((ROOT / "memory" / "rules").glob("*.md"))
+    rules = sorted((ROOT / ".memory" / "rules").glob("*.md"))
     print("\n=== HARD RULES ===")
     if not rules:
         print("(none promoted yet)")
