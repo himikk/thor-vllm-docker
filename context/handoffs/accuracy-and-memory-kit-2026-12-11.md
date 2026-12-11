@@ -1,6 +1,6 @@
 # Handoff — accuracy investigation, determinism, memory kit (2026-12-11)
 
-> Session note for the next agent. Current-state lines live in `.claude/memory/MEMORY.md`;
+> Session note for the next agent. Current-state lines live in `memory/MEMORY.md`;
 > this file carries the narrative and the next steps.
 
 ## 1. What was done
@@ -36,7 +36,7 @@
 
 ## 3. Memory updates
 
-- Nine dated lines written to `.claude/memory/MEMORY.md` (serving config, benchmark pin rule,
+- Nine dated lines written to `memory/MEMORY.md` (serving config, benchmark pin rule,
   accuracy table, reproducibility boundaries, CuTeDSL caveat, transformers equality, build
   ownership, Rust frontend caveat, repo purpose).
 - `projects/vllm-thor/BACKLOG.md` holds T-001..T-005.

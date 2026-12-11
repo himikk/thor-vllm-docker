@@ -74,5 +74,5 @@ pre-canonical configurations.
 ### T-000: Adopt the memory kit
 **Status:** DONE · **Opened/closed:** 2026-12-11
 
-Scaffolded `.claude/memory/MEMORY.md`, `context/handoffs/`, `knowledge/`,
+Scaffolded `memory/MEMORY.md`, `context/handoffs/`, `knowledge/`,
 `projects/vllm-thor/`; existing docs are mapped, not moved.
