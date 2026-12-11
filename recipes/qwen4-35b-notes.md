@@ -469,3 +469,38 @@ DFlash2 K=4 on the current FP8 baseline (prefix cache off, canonical top-k,
 DFlash keeps the four concurrent requests in one step more often (1/4 in four
 of six waves), but it is 18-20% slower and does not reduce the wave-to-wave
 variation.  MTP-3 stays; the DFlash recipes remain for the K=7 reference.
+
+## Comparability and reproducibility (2026-12-11)
+
+Tool Eval numbers must be taken with the same benchmark version: the historic
+Flash-Next numbers used `uvx git+...@v3.1.0` (HEAD on 29 Nov), while the local
+installed 2.0.3 is from May.  Same server, rc0 image: **85 on 2.0.3 vs 94 on
+v3.1.0**.  Use `uvx --from git+https://github.com/SeraphimSerapis/tool-eval-bench.git@v3.1.0`
+and `--parallel 1` (the historic default) for anything compared with the past.
+
+Same image, same tool, `--parallel 1`:
+
+| model | Tool Eval v3.1.0 |
+|---|---:|
+| Qwen4-35B **FP8** | **95** (131/138) |
+| Qwen4-35B NVFP4 | 93 (129/138) |
+| Flash-Next production (tf 5.20.2 and 5.25.1 both) | 93 (128/138) |
+| Flash-Next rc0 (29 Nov stack) | 94 (130/138) |
+
+transformers 5.20.2 vs 5.25.1: 93 vs 93 on v3.1.0 (the earlier 88-vs-83 was
+the old benchmark); the Dockerfile pin was removed.
+
+### Reproducibility
+
+- **FP8 35B** (cutlass fp8 MoE, canonical QSA top-k, prefix cache off, MTP-3):
+  c1 byte-identical, batches 2-3 identical, **batch >= 4 not**, long single
+  request (11k) identical, chat tool calls identical.
+- **NVFP4 35B with the CuTeDSL MoE mod**: not reproducible even at batch 1
+  (three distinct answers over three runs; long context also varies).
+- **NVFP4 without the CuTeDSL MoE mod**: c1 stable again (3/3 identical) at
+  44-45 tok/s against 46-49 with the mod, so determinism costs only ~5-10%
+  on this checkpoint (the mod is what made Flash-Next usable, 11 -> 31 tok/s).
+  The NVFP4 recipe was aligned with FP8 anyway (canonical top-k on, prefix
+  cache off) so the two differ only in the checkpoint.
+- Batch >= 4 stays nondeterministic on every configuration (GDN/GEMM
+  batch-shape kernels, upstream issue #73173).

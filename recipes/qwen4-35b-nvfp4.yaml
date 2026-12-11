@@ -22,7 +22,7 @@ model: RadixArk/Qwen4-35B-A3B-NVFP4
 image: vllm-thor:latest
 container: vllm-thor
 served_model_name: qwen4-35b
-mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic, qwen4-thor-spec-step]
+mods: [qwen4-thor-cutedsl, qwen4-thor-mxfp8-tactic, qwen4-thor-spec-step, qwen4-thor-canonical-topk]
 
 port: 8001
 bind: 0.0.0.0
@@ -33,7 +33,7 @@ mtp: 3
 # 16K prefill chunks: agentic prompts are prefill-bound and the default 8192
 # splits them into more (and shorter) steps.
 chunked_tokens: 16384
-prefix_cache: true
+prefix_cache: false
 cudagraph: piecewise
 verify: false
 # v0.35.0 dropped the user-facing `qwen4` parser names (the engine
@@ -46,6 +46,7 @@ env:
   VLLM_MARLIN_USE_ATOMIC_ADD: "0"
   THOR_MXFP8_TACTIC: "256:8"
   THOR_SPEC_STEP_DRAFT_FULL_CG: "1"
+  THOR_DETERMINISTIC_SPARSE_TOPK: "1"
 
 extra_args:
   # The RadixArk repack ships encoding_qwen4.py; the qwen4 tokenizer mode
