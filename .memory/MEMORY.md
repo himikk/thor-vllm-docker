@@ -20,3 +20,4 @@ Protocol: `.memory/PROTOCOL.md` (same for every harness).
 - [2026-11-16] repo purpose: vLLM (Thor/sm_110a) image + recipes + mods for Qwen3.8-Flash-Next and Qwen4-35B-A3B.
 - [2026-12-11] documentation is harness-independent: one protocol `.memory/PROTOCOL.md`, thin adapters (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/`), and `scripts/memory-context.py` for the session-start dump.
 - [2026-12-11] memory consolidated under `.memory/` (protocol, cache, rules, knowledge, handoffs, archive); old `.claude/`, root `memory/`, `knowledge/`, `context/handoffs/` archived in `.memory/archive/`.
+- [2026-12-11] Claude Code auto memory is off (`.claude/settings.json`); `.memory/` is the only writer, every harness reads it through `scripts/memory-context.py`.
