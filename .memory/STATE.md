@@ -4,7 +4,7 @@
 
 **Updated:** 2026-12-11
 **Stage:** 1 — Serving baseline and reproducibility (see `PLAN.md`)
-**Last session:** `journal/2026-12-11-memory-kit-migration.md`
+**Last session:** `journal/2026-12-11-upstream-sweep.md`
 
 ## What exists
 

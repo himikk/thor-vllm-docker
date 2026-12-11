@@ -21,6 +21,8 @@ README/WATCHLIST cite the same numbers.
       Blocked by NVIDIA.
 - [ ] **T-005** Refresh `README.md` and `WATCHLIST.md` so their numbers cite tool-eval
       `v3.1.0` and the current recipes.
+- [ ] **T-006** Evaluate `qwen4_mega_moe` (#72606) on Flash-Next when it merges: compare against
+      the current `qwen4-thor-cutedsl` gate and decide whether the mod can be dropped.
 
 ## Stage notes
 

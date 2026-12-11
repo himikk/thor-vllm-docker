@@ -5,10 +5,13 @@ place. Context and status commentary live in the root `README.md`
 (Upstream Tracking) and `recipes/qwen38-flash-next-notes.md`. Update the
 "as of" dates when you re-check.
 
-Last full sweep: **2026-12-10 10:30 UTC** (main HEAD `d4167fa44`; tags `v0.35.0rc0`, `v0.35.0rc1`, `v0.35.0rc2`, `v0.35.0`)
-(`6b013f577`, 2026-12-01 18:27) and `v0.34.1rc0`, `v0.35.0`).  We moved from
-`v0.34.1rc0` (`f2f9edca`, 2026-11-24) to main@f5a4f7dd2 and now pin the
-**`v0.35.0` release** (`4cc0dd4cb`, 2026-12-08); FlashInfer stays `v0.7.6.post1`.
+Last full sweep: **2026-12-11 22:40 UTC** (main HEAD `566b244a`; release `v0.35.0` = `4cc0dd4cb`).
+
+**Pin:** our image carries main@`f5a4f7dd2` (2026-12-05) with FlashInfer `v0.7.6.post1`.
+The `v0.35.0` release tag (`4cc0dd4cb`) is cut from the 1 Dec line and does **not** contain
+Qwen4 MoE (#71659, merged 4 Dec), so it cannot serve Qwen4-35B-A3B; our pin stays ahead of it.
+`v0.34.1rc0` (`f2f9edca`, 24 Nov) was the previous baseline and is what the accuracy
+comparison rebuilt.
 
 ## vLLM repo (vllm-project/vllm)
 
@@ -295,3 +298,31 @@ head, draft FULL graphs, MXFP8 tactic pin) are what we ported from them.
 | https://huggingface.co/doth4580/Qwen3.8-Flash-Next-DotH-MTP-MXFP8 | Better MTP head for NVIDIA FP4-Local (also BF16 variant) |
 | https://huggingface.co/JMNI-Labs/Qwen3.8-Flash-Next-CSF-QAD-FLARE | CSF-QAD + Flare TP2 + DFlash2 packages for 2× Spark |
 | https://huggingface.co/halt95/Qwen3.8-Flash-Next-PLE-INT6-Merlin | PLE INT6 pack: 38.74 GiB vs 47.68 GiB FP8; 98.4% greedy agreement (Merlin runtime) |
+
+## Sweep 2026-12-11 (evening)
+
+### vLLM — new and relevant
+
+| Ref | State | Why it matters |
+|-----|-------|----------------|
+| #72606 qwen4_mega_moe | open, 8 Dec | Fused CuTeDSL MoE backend for Qwen3.8-Flash-Next NVFP4, **on by default**; could replace our `qwen4-thor-cutedsl` gate once merged |
+| #73349 Qwen4 parser: literal `</function>` | open, 10 Dec | tool-call arguments containing the literal close tag; possible Tool Eval effect |
+| #73109 Qwen4 parser: tool calls from argument text | open, 9 Dec | stops the Qwen3 `<function=` fallback inside arguments |
+| #72851 native Qwen4 tokenizer | open, 8 Dec | would remove the `--trust-remote-code` requirement |
+| #73173 batch invariance for hybrid GDN | open, updated 10 Dec | batch ≥ 4 nondeterminism; no fix yet |
+| #69488 GDN batch invariance (qwen3-next/3.5) | open, updated 11 Dec | covers qwen3-next/3.5, leaves qwen4 QSA/indexer/PLE |
+
+FlashInfer: `v0.7.7` released 2026-12-10, `v0.7.8rc1` 9 Dec and `v0.7.8rc2` 11 Dec. Our pin
+is `v0.7.6.post1`; a bump is a separate decision (AOT jit-cache version must match).
+
+### Forums
+
+| Thread | Last activity | Note |
+|--------|---------------|------|
+| [389198](https://forums.developer.nvidia.com/t/389198) | 17 Nov | static; the 0.33-based 64.5 tok/s recipe |
+| [389731](https://forums.developer.nvidia.com/t/389731) Hibana | 8 Dec | QAD FP4 tool-eval numbers, loader/kernels in Hibana PR #44; a Qwen4 multilingual LoRA targets `lm_head` only (r=37) and can be merged offline |
+| [391169](https://forums.developer.nvidia.com/t/391169) 35B on Thor | 8 Dec | a poster claims 288 tok/s C1 with a custom harness — no artifacts, treat as unverified |
+| [391253](https://forums.developer.nvidia.com/t/391253) 35B on Spark | 9 Dec | NVFP4 serving guide; Q8 via llama.cpp 97 tok/s single stream |
+| [391709](https://forums.developer.nvidia.com/t/391709) Emerald v0.5.0 | 11 Dec | +25-32% NVFP4 decode on RTX Spark (sm_121a), not Thor |
+| [391749](https://forums.developer.nvidia.com/t/391749) 1-bit VQ | 11 Dec | 21.26 GiB, 103 tok/s on Spark via llama.cpp |
+| [391814](https://forums.developer.nvidia.com/t/391814) "we finally in" | 10 Dec | Qwen4-35B-A3B thread, no numbers yet |
