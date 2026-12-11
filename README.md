@@ -67,13 +67,41 @@ Thor-specific patches in `patches/`:
 - `flashinfer_cache.patch`, `flashinfer_sm110_dispatch.patch` — FlashInfer SM110 support for older pins (dormant; 0.7.x has native sm110a)
 - `patch_int8_lmhead.py`, `patch_kv_unify_pad.py`, `patch_prefix_align.py` — runtime monkey-patches
 
+## Runtime mods
+
+Applied at container start by `run-recipe.py` (idempotent, sentinel-guarded, fail loudly on
+anchor drift — no image rebuild needed):
+
+| Mod | Purpose | Used by |
+|---|---|---|
+| `qwen4-thor-cutedsl` | widen the FlashInfer/vLLM SM110 gates for CuTe DSL NVFP4 MoE | Flash-Next, NVFP4 |
+| `qwen4-thor-mxfp8-tactic` | pin CUTLASS MXFP8 tactic 8 for M ≤ 256 (`THOR_MXFP8_TACTIC`) | Flash-Next, NVFP4 |
+| `qwen4-thor-ple-cache` | CLOCK slot-pool cache over PLE disk_offload | Flash-Next |
+| `qwen4-thor-spec-step` | MTP draft decode inside FULL CUDA graphs | Flash-Next, 35B |
+| `qwen4-thor-draft-head` | FP8 draft head, reduced draft vocab, FP8 MTP/HC, screened lm_head | Flash-Next, 35B |
+| `qwen4-thor-gdn-flashinfer` | allow the FlashInfer GDN prefill kernel on SM110 | Flash-Next |
+| `qwen4-thor-canonical-topk` | canonical QSA top-k (port of #67044) for long-context reproducibility | 35B, Flash-Next |
+| `qwen4-thor-dflash` | Qwen4Exp allowlist + aux hidden states for DFlash2 drafters (experimental) | — |
+| `qwen4-thor-revert-1205` | diagnostic selective revert of three Dec qwen4_exp commits | — |
+
 ## Upstream Tracking
 
-PRs/issues in `vllm-project/vllm` that our local patches stand in for. Status as of 2026-11-19.
-Our vLLM pin: `d07b7db97` (2026-11-16, patch anchors verified). Main HEAD `8ca766326` (2026-11-17, stack unchanged). Stack: FlashInfer 0.7.4, torchvision 0.29.2, torchaudio 2.11.1, torch 2.14.0, transformers 5.20.2 (HEAD allows <5.24).
-Per-model serving notes: [`recipes/qwen38-flash-next-notes.md`](recipes/qwen38-flash-next-notes.md)
-(current FP4-Local recipe, its five mods and measured results: c1 41.8 / c4 90.3, peak 124.7 tok/s).
+PRs/issues in `vllm-project/vllm` that our local patches stand in for. Status as of 2026-12-12.
+Our vLLM pin: `f5a4f7dd22` (2026-12-05). Main HEAD `566b244a` (2026-12-11). Stack: FlashInfer
+0.7.6.post1, torch 2.14.0, transformers 5.25.1 (resolved by vLLM, no pin).
+Per-model serving notes: [`recipes/qwen4-35b-notes.md`](recipes/qwen4-35b-notes.md) and
+[`recipes/qwen38-flash-next-notes.md`](recipes/qwen38-flash-next-notes.md).
 Tracked URLs (PRs, forum threads, checkpoints): [`WATCHLIST.md`](WATCHLIST.md).
+
+Current measured results — Tool Eval on the **pinned benchmark**
+(`tool-eval-bench@v3.1.0`, `--parallel 1`; never compare across benchmark versions):
+
+| Model / config | Tool Eval | Decode |
+|---|---:|---|
+| Qwen4-35B FP8 + draft-head (**serving**) | **94** (130/138) | c1 61-64, c8 200.6 tok/s |
+| Qwen4-35B FP8 baseline (no draft-head) | 95 (131/138) | c1 ~45, c8 168.7 tok/s |
+| Qwen4-35B NVFP4 | 93 (129/138) | c8 ~225 tok/s (earlier config) |
+| Qwen3.8-Flash-Next FP4-Local | 93 (128/138) | c1 39.0, c4 86.8 tok/s |
 
 | Ref | What | Status | Local fallback |
 |-----|------|--------|----------------|
@@ -85,9 +113,9 @@ Tracked URLs (PRs, forum threads, checkpoints): [`WATCHLIST.md`](WATCHLIST.md).
 | #59853 | Drop the 4x M-RoPE cache headroom (Qwen3.8 included) | merged 2026-10-10 | — |
 | #56322 | Sequence Parallelism for Qwen3.8-Flash-Next | merged 2026-10-12 | — |
 | #52532 | Canonicalize Marlin MoE token order | open | cherry-pick in Dockerfile + `vllm_52532_marlin_canonical_order.patch` |
-| #55122 | persistent_topk: deterministic select | open, active 10-12 | `patches/kernel-det/` + `patch_qsa_det_topk.py` |
+| #55122 | persistent_topk: deterministic select | open, active 10-12 | `patches/kernel-det/` + `patch_qsa_det_topk.py`; measured 7-11% decode and no batch-4 fix, so off by default |
 | #59645/#62936 | Top-k exact on candidate overflow (cooperative + persistent) | merged 2026-10-20 / 10-26 | #51782 closed 10-26 as completed; `THOR_QSA_EXACT_TOPK` no longer needed for correctness |
-| #54521 | Bug: greedy nondeterminism near indexer_budget (sm121/GB10) | open | same det-kernel stack |
+| #54521 | Bug: greedy nondeterminism near indexer_budget (sm121/GB10) | open | our port of #67044 (`qwen4-thor-canonical-topk`) fixes long single requests; batch >= 4 is #73173 |
 | #56084/#56102 | Exclude SM110 (Thor) from cooperative_topk / fix dispatch | #56102 **merged 2026-11-03**; #56084 stale | `patch_qsa_topk_sm110.py` now self-skips on next bump |
 | #55394 | RFC: Tile-union QSA sparse attention prefill (−4.7% TTFT GB10) | open RFC | — (waiting) |
 | #58815 | Gather PLE rows on the host (`host_file_gather`) — predecessor of #59958 | open, active 10-15 | `patch_ple_mmap.py` / `vllm_ple_mmap.py`; native path is `--engram-config '{"disk_offload": true}'` |
@@ -106,10 +134,10 @@ Tracked URLs (PRs, forum threads, checkpoints): [`WATCHLIST.md`](WATCHLIST.md).
 | #61018 | Qwen4Exp `compute_logits_local` for batch-sharded sampling | open | batch-sharded sampling |
 | #66101/#67236 | NVFP4 draft LM-head beyond GB10 / default on SM121 | open | only if moving qwen3.8 MTP to NVFP4 draft |
 | #67741 | QSA top-k default gvr_2 on SM100 | merged 2026-11-17 | SM100 only; SM110 still on the old path |
-| #67044 | deterministic sparse-indexer top-k set/order (`VLLM_DETERMINISTIC_SPARSE_TOPK`) | open, blocked | candidate replacement for `patches/kernel-det/` + `patch_qsa_det_topk.py` |
+| #67044 | deterministic sparse-indexer top-k set/order (`VLLM_DETERMINISTIC_SPARSE_TOPK`) | open, blocked | **ported** as `mods/qwen4-thor-canonical-topk`; enabled in both serving recipes (`THOR_DETERMINISTIC_SPARSE_TOPK=1`) |
 | #67347 | share the Qwen4Exp disk_offload row reader | open, blocked | no behavior change; relevant to our PLE disk path |
 | #67097 | map safetensors read-only on integrated GPUs | open, dirty | could cut UMA load duplication on Thor |
-| #67897 | Context Aware Sparse LM Head for MTP (BF16 rows) | open, stacked | upstream form of 389198's reduced draft head; wait/port |
+| #67897 | Context Aware Sparse LM Head for MTP (BF16 rows) | open, stacked | upstream form of 389198's reduced draft head; our `qwen4-thor-draft-head` overlay covers it on both models (ADR-0008) |
 | #64163 | Integrated/UMA GPU MoE naive-path threshold (8–52% decode regression) | open, blocked | applies to Thor via `is_integrated_gpu`; wait for merge |
 | #58422 | Bug: TP=1 silent engine wedge (MTP4, NVFP4-KV, FlashInfer) | open | our serve config uses TP≥1 bf16 KV — low risk |
 | #60234 | Pipeline parallelism for Qwen4Exp PLE + MTP drafter | merged 2026-10-27 | — (in pin) |

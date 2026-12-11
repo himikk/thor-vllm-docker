@@ -4,7 +4,7 @@
 
 **Updated:** 2026-12-11
 **Stage:** 1 — Serving baseline and reproducibility (see `PLAN.md`)
-**Last session:** `journal/2026-12-12-draft-head-35b.md`
+**Last session:** `journal/2026-12-12-readme-refresh.md`
 
 ## What exists
 
@@ -34,4 +34,4 @@
 
 ## Next step
 
-- T-005: refresh README/WATCHLIST to the v3.1.0 baseline and the new draft-head numbers.
+- Nothing queued: T-003/T-004 are blocked upstream; T-006 waits for #72606 to merge.

@@ -22,8 +22,8 @@ README/WATCHLIST cite the same numbers.
       defer decision: `notes/batch-invariance-69488.md`, ADR-0007.
 - [!] **T-004** JetPack 7.2.2 / CUDA 13.2.2 when `nvidia/cuda:13.2.2-*` exists on Docker Hub.
       Blocked by NVIDIA.
-- [ ] **T-005** Refresh `README.md` and `WATCHLIST.md` so their numbers cite tool-eval
-      `v3.1.0` and the current recipes.
+- [x] **T-005** Refresh `README.md` and `WATCHLIST.md` so their numbers cite tool-eval
+      `v3.1.0` and the current recipes. Evidence: `evidence/2026-12-12-readme-refresh.md`.
 - [ ] **T-006** Evaluate `qwen4_mega_moe` (#72606) on Flash-Next when it merges: compare against
       the current `qwen4-thor-cutedsl` gate and decide whether the mod can be dropped.
 
