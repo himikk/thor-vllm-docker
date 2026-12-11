@@ -1,4 +1,4 @@
-# ADR-0007: Serve Qwen4-35B with the draft-head overlay
+# ADR-0008: Serve Qwen4-35B with the draft-head overlay
 
 **Status:** Accepted
 **Date:** 2026-12-12

@@ -16,9 +16,10 @@ README/WATCHLIST cite the same numbers.
 - [x] **T-002** Port the draft-head mod to Qwen4-35B: rebuild the draft vocabulary from
       the 35B tokenizer, re-merge the pinned files, and A/B with Tool Eval `v3.1.0` plus
       benchy. Evidence: `evidence/2026-12-12-draft-head-35b.md` (94/94 accuracy, c8 200.6,
-      c1 61-64). Decision: ADR-0007.
+      c1 61-64). Decision: ADR-0008.
 - [!] **T-003** Track upstream batch invariance for hybrid GDN (`#73173`, `#69488`); qwen4's
-      QSA/indexer/PLE still need separate work. Blocked upstream.
+      QSA/indexer/PLE still need separate work. Blocked upstream. Assessment of #69488 and the
+      defer decision: `notes/batch-invariance-69488.md`, ADR-0007.
 - [!] **T-004** JetPack 7.2.2 / CUDA 13.2.2 when `nvidia/cuda:13.2.2-*` exists on Docker Hub.
       Blocked by NVIDIA.
 - [ ] **T-005** Refresh `README.md` and `WATCHLIST.md` so their numbers cite tool-eval
