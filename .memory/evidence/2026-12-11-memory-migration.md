@@ -29,4 +29,4 @@ $ python3 scripts/memory-context.py >/dev/null; echo $?
 
 ## Artifacts
 
-- Commits: `<pending at the time of writing — filled by the migration commit>`
+- Commits: `603349a` (memory migration)
