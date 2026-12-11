@@ -45,7 +45,7 @@ env:
   THOR_SPEC_STEP_DRAFT_FULL_CG: "1"
   THOR_GDN_ALLOW_FLASHINFER: "1"
   # PR #67044 canonical sparse-indexer top-k (determinism, ~1% decode).
-  THOR_DETERMINISTIC_SPARSE_TOPK: "0"
+  THOR_DETERMINISTIC_SPARSE_TOPK: "1"
   # Deterministic persistent_topk for the QSA indexer (vLLM #51782/#54521).
   # qwen4-thor-draft-head: online 8-bit for the BF16 dense parts (the PLE and
   # MoE weights stay as the checkpoint has them).
