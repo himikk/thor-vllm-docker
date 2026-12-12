@@ -5,7 +5,7 @@ place. Context and status commentary live in the root `README.md`
 (Upstream Tracking) and `recipes/qwen38-flash-next-notes.md`. Update the
 "as of" dates when you re-check.
 
-Last full sweep: **2026-12-12 04:30 UTC** (main HEAD `6bd44f0c`; release `v0.35.0` = `4cc0dd4cb`).
+Last full sweep: **2026-12-12 12:10 UTC** (main HEAD `47ef7350`; release `v0.35.0` = `4cc0dd4cb`).
 
 **Pin:** our image carries main@`f5a4f7dd2` (2026-12-05) with FlashInfer `v0.7.6.post1`.
 The `v0.35.0` release tag (`4cc0dd4cb`) is cut from the 1 Dec line and does **not** contain
@@ -329,15 +329,21 @@ is `v0.7.6.post1`; a bump is a separate decision (AOT jit-cache version must mat
 
 ## Sweep 2026-12-12
 
-- **#73791** `[Bugfix][Qwen4Exp] Compute QSA indexer rotary products in FP32` (open, 12 Dec) — numerics
-  change in the indexer; re-check long-context reproducibility when it merges.
-- **#73784** `[Recipe] Qwen4-35B-A3B: draft with an NVFP4 lm_head copy` (open, 12 Dec) — the upstream
-  recipe form of what our draft-head overlay does; compare when it lands.
-- **#73730** expand Qwen4 tool references before native encoding, **#73537** Rust frontend
-  qwen4/qwen3_coder tool-call markup, **#73559** literal `</parameter>` — parser correctness work
-  that can move Tool Eval by a point.
-- **#69488** (GDN batch invariance) updated 12 Dec, still open; **#72606** `qwen4_mega_moe` still open
-  (updated 11 Dec), so T-006 stays blocked.
-- FlashInfer **v0.7.8rc3** (12 Dec) after 0.7.8rc2/0.7.7; our pin remains 0.7.6.post1.
-- Forums: no new posts on 389198/389731/391169/391253; 391814 gained a measured llama.cpp Q8 recipe
-  on GB10 (104.9 tok/s code, 44.4 prose) — reference point only, not vLLM.
+- vLLM main: **`a91cf05c` [Perf][BatchInvariant] Add generic Hopper matmul fallback (#67376)** — perf work
+  for batch-invariant mode; does not change the qwen4 story yet. #69488 updated 12 Dec, still open.
+- `#72606 qwen4_mega_moe` still open (updated 11 Dec), not merged — T-006 stays blocked.
+- FlashInfer `v0.7.8rc3` (12 Dec); our pin remains `v0.7.6.post1`.
+- Forums:
+  - [392080](https://forums.developer.nvidia.com/t/392080) Spanish industrial tool calling on GB10
+    (28 cases): the scoring contract changes how failures should be read — a useful warning for our
+    Tool Eval interpretation.
+  - [391996](https://forums.developer.nvidia.com/t/391996) seven models / eight deployments on GB10,
+    latency plus Spanish domain checks (11 Dec).
+  - [391253](https://forums.developer.nvidia.com/t/391253) #26 (12 Dec): FP8-weights / BF16-KV memory
+    footprint data point on a Dell GB10.
+  - [391526](https://forums.developer.nvidia.com/t/391526) agentic quality vs speed across vLLM
+    NVFP4, veloGB10 and Infernix setups.
+  - [391809](https://forums.developer.nvidia.com/t/391809) asks for an updated Flash-Next recipe;
+    the community focus has shifted to Qwen4, and the poster rates Flash-Next quality above the 35B
+    (our measured Tool Eval is the opposite: 93 vs 95 — worth keeping in mind as a subjective claim).
+- [389731](https://forums.developer.nvidia.com/t/389731) unchanged since 8 Dec; [389198](https://forums.developer.nvidia.com/t/389198) static.
