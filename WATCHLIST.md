@@ -5,7 +5,7 @@ place. Context and status commentary live in the root `README.md`
 (Upstream Tracking) and `recipes/qwen38-flash-next-notes.md`. Update the
 "as of" dates when you re-check.
 
-Last full sweep: **2026-12-11 22:40 UTC** (main HEAD `566b244a`; release `v0.35.0` = `4cc0dd4cb`).
+Last full sweep: **2026-12-12 04:30 UTC** (main HEAD `6bd44f0c`; release `v0.35.0` = `4cc0dd4cb`).
 
 **Pin:** our image carries main@`f5a4f7dd2` (2026-12-05) with FlashInfer `v0.7.6.post1`.
 The `v0.35.0` release tag (`4cc0dd4cb`) is cut from the 1 Dec line and does **not** contain
@@ -326,3 +326,18 @@ is `v0.7.6.post1`; a bump is a separate decision (AOT jit-cache version must mat
 | [391709](https://forums.developer.nvidia.com/t/391709) Emerald v0.5.0 | 11 Dec | +25-32% NVFP4 decode on RTX Spark (sm_121a), not Thor |
 | [391749](https://forums.developer.nvidia.com/t/391749) 1-bit VQ | 11 Dec | 21.26 GiB, 103 tok/s on Spark via llama.cpp |
 | [391814](https://forums.developer.nvidia.com/t/391814) "we finally in" | 10 Dec | Qwen4-35B-A3B thread, no numbers yet |
+
+## Sweep 2026-12-12
+
+- **#73791** `[Bugfix][Qwen4Exp] Compute QSA indexer rotary products in FP32` (open, 12 Dec) — numerics
+  change in the indexer; re-check long-context reproducibility when it merges.
+- **#73784** `[Recipe] Qwen4-35B-A3B: draft with an NVFP4 lm_head copy` (open, 12 Dec) — the upstream
+  recipe form of what our draft-head overlay does; compare when it lands.
+- **#73730** expand Qwen4 tool references before native encoding, **#73537** Rust frontend
+  qwen4/qwen3_coder tool-call markup, **#73559** literal `</parameter>` — parser correctness work
+  that can move Tool Eval by a point.
+- **#69488** (GDN batch invariance) updated 12 Dec, still open; **#72606** `qwen4_mega_moe` still open
+  (updated 11 Dec), so T-006 stays blocked.
+- FlashInfer **v0.7.8rc3** (12 Dec) after 0.7.8rc2/0.7.7; our pin remains 0.7.6.post1.
+- Forums: no new posts on 389198/389731/391169/391253; 391814 gained a measured llama.cpp Q8 recipe
+  on GB10 (104.9 tok/s code, 44.4 prose) — reference point only, not vLLM.
