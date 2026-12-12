@@ -4,7 +4,7 @@
 
 **Updated:** 2026-12-11
 **Stage:** 1 — Serving baseline and reproducibility (see `PLAN.md`)
-**Last session:** `journal/2026-12-12-upstream-sweep.md`
+**Last session:** `journal/2026-12-13-upstream-sweep.md`
 
 ## What exists
 
@@ -34,4 +34,4 @@
 
 ## Next step
 
-- Nothing queued: T-003/T-004 are blocked upstream; T-006 waits for #72606 to merge.
+- Nothing queued: T-003/T-004 are blocked upstream; T-006 waits for #72606. New watches: #73791 (QSA FP32 indexer) and #73784 (NVFP4 draft head copy).

@@ -5,7 +5,7 @@ place. Context and status commentary live in the root `README.md`
 (Upstream Tracking) and `recipes/qwen38-flash-next-notes.md`. Update the
 "as of" dates when you re-check.
 
-Last full sweep: **2026-12-12 12:10 UTC** (main HEAD `47ef7350`; release `v0.35.0` = `4cc0dd4cb`).
+Last full sweep: **2026-12-13 00:20 UTC** (main HEAD `cd6fd0b5`; release `v0.35.0` = `4cc0dd4cb`).
 
 **Pin:** our image carries main@`f5a4f7dd2` (2026-12-05) with FlashInfer `v0.7.6.post1`.
 The `v0.35.0` release tag (`4cc0dd4cb`) is cut from the 1 Dec line and does **not** contain
@@ -327,23 +327,34 @@ is `v0.7.6.post1`; a bump is a separate decision (AOT jit-cache version must mat
 | [391749](https://forums.developer.nvidia.com/t/391749) 1-bit VQ | 11 Dec | 21.26 GiB, 103 tok/s on Spark via llama.cpp |
 | [391814](https://forums.developer.nvidia.com/t/391814) "we finally in" | 10 Dec | Qwen4-35B-A3B thread, no numbers yet |
 
-## Sweep 2026-12-12
+## Sweep 2026-12-13
 
-- vLLM main: **`a91cf05c` [Perf][BatchInvariant] Add generic Hopper matmul fallback (#67376)** — perf work
-  for batch-invariant mode; does not change the qwen4 story yet. #69488 updated 12 Dec, still open.
-- `#72606 qwen4_mega_moe` still open (updated 11 Dec), not merged — T-006 stays blocked.
-- FlashInfer `v0.7.8rc3` (12 Dec); our pin remains `v0.7.6.post1`.
-- Forums:
-  - [392080](https://forums.developer.nvidia.com/t/392080) Spanish industrial tool calling on GB10
-    (28 cases): the scoring contract changes how failures should be read — a useful warning for our
-    Tool Eval interpretation.
-  - [391996](https://forums.developer.nvidia.com/t/391996) seven models / eight deployments on GB10,
-    latency plus Spanish domain checks (11 Dec).
-  - [391253](https://forums.developer.nvidia.com/t/391253) #26 (12 Dec): FP8-weights / BF16-KV memory
-    footprint data point on a Dell GB10.
-  - [391526](https://forums.developer.nvidia.com/t/391526) agentic quality vs speed across vLLM
-    NVFP4, veloGB10 and Infernix setups.
-  - [391809](https://forums.developer.nvidia.com/t/391809) asks for an updated Flash-Next recipe;
-    the community focus has shifted to Qwen4, and the poster rates Flash-Next quality above the 35B
-    (our measured Tool Eval is the opposite: 93 vs 95 — worth keeping in mind as a subjective claim).
-- [389731](https://forums.developer.nvidia.com/t/389731) unchanged since 8 Dec; [389198](https://forums.developer.nvidia.com/t/389198) static.
+### vLLM
+
+- Main advanced to `cd6fd0b5` (2026-12-12). FlashInfer: `v0.7.8rc3` (12 Dec); our pin stays
+  `v0.7.6.post1`.
+- `#67376` (generic Hopper matmul fallback for batch invariance) **merged 12 Dec** — Hopper-only,
+  not Thor; the interesting part is that the batch-invariance track is moving.
+- Still open: `#72606` qwen4_mega_moe (updated 12 Dec), `#73173`, `#69488` (updated 12 Dec),
+  `#73349`/`#73109` Qwen4 parsers.
+- New and relevant:
+  - **`#73791` [Bugfix][Qwen4Exp] Compute QSA indexer rotary products in FP32** — numerics of the
+    QSA indexer; watch for quality/reproducibility effect.
+  - **`#73784` [Recipe] Qwen4-35B-A3B: draft with an NVFP4 lm_head copy on RTX PRO 6000** — close
+    to our screened-head idea; compare when merged.
+  - `#73762` read the draft temperature scale from the drafter config — spec-decode quality knob.
+  - `#73825`/`#73826` DeepGEMM for block-FP8 MoE on SM120 and the `VLLM_USE_DEEP_GEMM` env bug.
+  - `#73914` structured decisions on Qwen4: lettered choices land on the wrong answer.
+
+### Forums
+
+- 391253 (35B on Spark) — active 12 Dec, post #26: FP8-weights / BF16-KV memory data point from a
+  Dell GB10, explicitly not a paired quantization comparison.
+- **392099** "Qwen4-35B-A3B NVFP4 + converter, on eugr's image" — RadixArk NVFP4 with DFlash2 on
+  one Spark: 1 request ~120-135 tok/s, 4/8/16 requests ~265/390/540 tok/s total, prefill
+  6.1-6.5k tok/s, tool calling 93-95/100 hardmode, 1M context 20/20 needles; also converts BF16
+  fine-tunes into RadixArk's NVFP4 layout.
+- 392112 veloGB10 v0.8.5 — 2.3-3.0x prefill on sm_121a (not Thor).
+- 392080 Spanish industrial tool calling on GB10 — 28 cases; the point is that the grader's
+  scoring contract changes how failures read.
+- 389198/389731 unchanged since 17 Nov / 8 Dec.
