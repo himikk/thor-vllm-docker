@@ -5,7 +5,7 @@ place. Context and status commentary live in the root `README.md`
 (Upstream Tracking) and `recipes/qwen38-flash-next-notes.md`. Update the
 "as of" dates when you re-check.
 
-Last full sweep: **2026-12-13 00:20 UTC** (main HEAD `cd6fd0b5`; release `v0.35.0` = `4cc0dd4cb`).
+Last full sweep: **2026-12-11 22:40 UTC** (main HEAD `566b244a`; release `v0.35.0` = `4cc0dd4cb`).
 
 **Pin:** our image carries main@`f5a4f7dd2` (2026-12-05) with FlashInfer `v0.7.6.post1`.
 The `v0.35.0` release tag (`4cc0dd4cb`) is cut from the 1 Dec line and does **not** contain
@@ -329,32 +329,21 @@ is `v0.7.6.post1`; a bump is a separate decision (AOT jit-cache version must mat
 
 ## Sweep 2026-12-13
 
-### vLLM
-
-- Main advanced to `cd6fd0b5` (2026-12-12). FlashInfer: `v0.7.8rc3` (12 Dec); our pin stays
-  `v0.7.6.post1`.
-- `#67376` (generic Hopper matmul fallback for batch invariance) **merged 12 Dec** — Hopper-only,
-  not Thor; the interesting part is that the batch-invariance track is moving.
-- Still open: `#72606` qwen4_mega_moe (updated 12 Dec), `#73173`, `#69488` (updated 12 Dec),
-  `#73349`/`#73109` Qwen4 parsers.
-- New and relevant:
-  - **`#73791` [Bugfix][Qwen4Exp] Compute QSA indexer rotary products in FP32** — numerics of the
-    QSA indexer; watch for quality/reproducibility effect.
-  - **`#73784` [Recipe] Qwen4-35B-A3B: draft with an NVFP4 lm_head copy on RTX PRO 6000** — close
-    to our screened-head idea; compare when merged.
-  - `#73762` read the draft temperature scale from the drafter config — spec-decode quality knob.
-  - `#73825`/`#73826` DeepGEMM for block-FP8 MoE on SM120 and the `VLLM_USE_DEEP_GEMM` env bug.
-  - `#73914` structured decisions on Qwen4: lettered choices land on the wrong answer.
-
-### Forums
-
-- 391253 (35B on Spark) — active 12 Dec, post #26: FP8-weights / BF16-KV memory data point from a
-  Dell GB10, explicitly not a paired quantization comparison.
-- **392099** "Qwen4-35B-A3B NVFP4 + converter, on eugr's image" — RadixArk NVFP4 with DFlash2 on
-  one Spark: 1 request ~120-135 tok/s, 4/8/16 requests ~265/390/540 tok/s total, prefill
-  6.1-6.5k tok/s, tool calling 93-95/100 hardmode, 1M context 20/20 needles; also converts BF16
-  fine-tunes into RadixArk's NVFP4 layout.
-- 392112 veloGB10 v0.8.5 — 2.3-3.0x prefill on sm_121a (not Thor).
-- 392080 Spanish industrial tool calling on GB10 — 28 cases; the point is that the grader's
-  scoring contract changes how failures read.
-- 389198/389731 unchanged since 17 Nov / 8 Dec.
+- vLLM main `ebf0f0c0`; no release newer than `v0.35.0` (8 Dec).
+- **#69488 merged 2026-12-13** — GDN batch invariance (Qwen3-Next / 3.5 / 3.6 / 3.8). Qwen4 still
+  cannot run `VLLM_BATCH_INVARIANT=1`: the PLE short conv, QSA attention and the indexer refuse.
+- **#74025** (PR, open, 13 Dec) — batch invariance for Qwen4's PLE short conv + QSA attention and
+  indexer. Its body says that together with #69488 Qwen4 then runs batch invariant, and
+  `tests/v1/determinism/test_batch_invariance.py` passes for `Qwen/Qwen4-35B-A3B-FP8`.
+- **#74051** (bug, open, 13 Dec) — Qwen4-35B-A3B FP8: **MTP changes greedy output** on a
+  literal-output prompt (with speculation on the model refuses, treating "token" as a credential
+  request). Separate from the false-completion reports in QwenLM/Qwen4#29.
+- **#73791** (PR, open, 12 Dec) — compute the QSA indexer rotary products in FP32; fused and
+  unfused paths currently round differently (indexer scores change).
+- FlashInfer `v0.7.8rc3` (12 Dec). Our pin stays `v0.7.6.post1`.
+- Forums: [391253](https://forums.developer.nvidia.com/t/391253) post 27 (13 Dec) — a
+  `local-inference-lab/Qwen4-35B-A3B-NVFP4` + Hyperflare runtime on Spark with llama-benchy
+  numbers; [391709](https://forums.developer.nvidia.com/t/391709) — 500k-context app run;
+  new [392112](https://forums.developer.nvidia.com/t/392112) (veloGB10 v0.8.6, faster Qwen4
+  prefill) and [392127](https://forums.developer.nvidia.com/t/392127) (Qwen4-35B on Orin NX 16GB).
+  389731/391169 unchanged since 8 Dec; 389198 static.

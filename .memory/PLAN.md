@@ -27,6 +27,9 @@ README/WATCHLIST cite the same numbers.
 - [!] **T-006** Evaluate `qwen4_mega_moe` (#72606) on Flash-Next when it merges: compare against
       the current `qwen4-thor-cutedsl` gate and decide whether the mod can be dropped.
       Blocked by the upstream merge.
+- [!] **T-007** When #74025 merges, bump vLLM and test `VLLM_BATCH_INVARIANT=1` on the 35B:
+      batch-4 probe (four identical prompts, six waves), Tool Eval and benchy against the current
+      baseline. Blocked by PR #74025.
 
 ## Stage notes
 

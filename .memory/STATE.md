@@ -25,8 +25,8 @@
 
 ## Blockers / risks
 
-- Batch ≥ 4 determinism depends on upstream work (`#73173`, `#69488`); qwen4's QSA,
-  indexer and PLE are not covered by the open PR.
+- Batch ≥ 4 determinism: #69488 merged (GDN), but qwen4 still needs PR #74025 (PLE short
+  conv, QSA attention/indexer) before `VLLM_BATCH_INVARIANT=1` can run.
 - The CuTeDSL NVFP4 MoE mod makes NVFP4 nondeterministic even at batch 1; FP8 is the
   reproducible serving choice.
 - JetPack 7.2.2 / CUDA 13.2.2 cannot be adopted until NVIDIA publishes a matching
@@ -34,4 +34,4 @@
 
 ## Next step
 
-- Nothing queued: T-003/T-004 are blocked upstream; T-006 waits for #72606. New watches: #73791 (QSA FP32 indexer) and #73784 (NVFP4 draft head copy).
+- Watch PR #74025: when it merges, do T-007 (batch-invariant mode on the 35B).

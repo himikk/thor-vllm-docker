@@ -31,3 +31,4 @@ narratives live in `journal/`, rationale in `adr/`.
   without it NVFP4 is stable at 44-45 vs 46-49 tok/s.
 - [2026-12-11] `transformers` 5.20.2 and 5.25.1 are equal on v3.1.0 (93/93); the Dockerfile pin
   was removed. See ADR-0005.
+- [2026-12-13] #69488 (GDN batch invariance) merged; qwen4 still needs #74025 (PLE short conv, QSA attention/indexer) before `VLLM_BATCH_INVARIANT=1` can run. #74051 reports MTP changing greedy output on a literal-output prompt.

@@ -50,3 +50,13 @@ alone does not fix it, the kernel-level row-count invariance does.
 Do not port now. Revisit when #69488 merges **and** qwen4's QSA/indexer/PLE claim batch
 invariance; then evaluate with `THOR_...` A/B and Tool Eval. Until then, quality-critical
 traffic stays at concurrency ≤ 3.
+
+## Update 2026-12-13
+
+- PR #69488 **merged** (2026-12-13 04:27 UTC).
+- Qwen4 still refuses `VLLM_BATCH_INVARIANT=1`: PLE short conv, QSA attention and the indexer do
+  not claim it. PR **#74025** (open, 13 Dec) covers exactly those three paths and its body says
+  Qwen4 then runs batch invariant with #69488 in place, with the determinism test passing for
+  `Qwen/Qwen4-35B-A3B-FP8`.
+- The defer decision (ADR-0007) still holds until #74025 merges; then the port is a vLLM bump.
+- Related MTP bug: #74051 (MTP changes greedy output on a literal-output prompt).
