@@ -34,4 +34,5 @@
 
 ## Next step
 
-- Watch PR #74025: when it merges, do T-007 (batch-invariant mode on the 35B).
+- Watch PR #74025 (qwen4 batch invariance): when it merges, do T-007 (batch-invariant mode
+  on the 35B). Also watch #73791 (QSA FP32 indexer) and #73784 (NVFP4 draft head copy).
