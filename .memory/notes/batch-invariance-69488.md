@@ -60,3 +60,12 @@ traffic stays at concurrency ≤ 3.
   `Qwen/Qwen4-35B-A3B-FP8`.
 - The defer decision (ADR-0007) still holds until #74025 merges; then the port is a vLLM bump.
 - Related MTP bug: #74051 (MTP changes greedy output on a literal-output prompt).
+
+## Decision 2026-12-13: wait for #74025, no bump now
+
+- Batch-invariant mode on qwen4 needs #74025 **and** `mtp: 0`: #69488 rejects speculative
+  decoding at layer init, and #74025's tests confirm the speculative engine refuses to start.
+  With MTP off the estimated cost is ~40-50% throughput (c8 200.6 -> ~100-120 tok/s).
+- Therefore: keep the pin `f5a4f7dd2` and the MTP-3 serving path. Do not bump with a temporary
+  patch; when #74025 merges, bump and evaluate a separate `repro` recipe (`VLLM_BATCH_INVARIANT=1`,
+  `mtp: 0`) against the default one. T-007 tracks it.
