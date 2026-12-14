@@ -388,3 +388,16 @@ is `v0.7.6.post1`; a bump is a separate decision (AOT jit-cache version must mat
 - **392215** (new) Qwen4-35B-A3B on Athena Engine 1.3.0 (not vLLM): 241k prefill 70.55 s,
   decode 65.9 tok/s after 241k, 63.8 after 7.7k.
 - 391253/392099/392112/392127 unchanged since 13 Dec; 389198/389731/391169 static.
+
+### Update, later on 14 Dec
+
+- Main `c4c965a4` (07:51 UTC). `#74025` still open (updated 13 Dec 22:53, 8 files); GitHub currently
+  reports `mergeable=null` while it recomputes.
+- New commit `6a7917ef` — recipe note on the NVFP4 draft lm_head for RTX PRO 6000 (feeds `#73784`).
+- `#74051` gained reproductions: **NVIDIA GB300 (sm_103a), MTP-1 and MTP-3, identical on all-HBM and
+  CPU-offloaded PLE** — the MTP greedy divergence is not device-specific, so it can affect us.
+- Forums: `391253` post 28 (14 Dec) — PILCOTHINK's updated Docker image and serving guide for one
+  and two Sparks; `391368` post 9 — the author notices **thinking loops on long runs** (worse than
+  Flash-Next) and points at sampling params; `391526` post 6 — 80-90 tok/s "without big quality
+  loss", no benchmark yet. New `392070` (four agents on one Orin, 100 tok/s aggregate) and
+  `391581` ("1818 tok/s swarm on one Spark" — treat as unverified).

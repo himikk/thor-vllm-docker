@@ -36,3 +36,7 @@ README/WATCHLIST cite the same numbers.
 - Evidence for closed tasks goes to `evidence/` and is linked from the task line.
 - Tool Eval rule: `uvx --from git+https://github.com/SeraphimSerapis/tool-eval-bench.git@v3.1.0
   tool-eval-bench … --parallel 1`; see `adr/0002-pin-the-benchmark-version.md`.
+
+- [ ] **T-008** Reproduce #74051 on our 35B: a literal-output prompt with `mtp: 0` vs `mtp: 3`,
+      find the first divergent token; if confirmed, check whether any Tool Eval scenarios are
+      affected. Opened from the 14 Dec sweep (the bug reproduces on GB300 with MTP-1 and MTP-3).

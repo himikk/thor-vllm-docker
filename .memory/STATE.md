@@ -4,7 +4,7 @@
 
 **Updated:** 2026-12-11
 **Stage:** 1 — Serving baseline and reproducibility (see `PLAN.md`)
-**Last session:** `journal/2026-12-13-upstream-sweep.md`
+**Last session:** `journal/2026-12-14-upstream-sweep.md`
 
 ## What exists
 
@@ -34,5 +34,5 @@
 
 ## Next step
 
-- Watch PR #74025 (qwen4 batch invariance): when it merges, do T-007 (batch-invariant mode
-  on the 35B). Also watch #73791 (QSA FP32 indexer) and #73784 (NVFP4 draft head copy).
+- T-008: reproduce the MTP greedy divergence (#74051) on our 35B (`mtp: 0` vs `mtp: 3`).
+- Watch PR #74025 (qwen4 batch invariance): when it merges, do T-007. Also watch #73791 and #73784.
