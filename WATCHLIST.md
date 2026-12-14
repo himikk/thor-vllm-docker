@@ -414,3 +414,14 @@ is `v0.7.6.post1`; a bump is a separate decision (AOT jit-cache version must mat
   reply. New **392259** — an independent benchmark of `skipauthenticate/torch` on a Jetson AGX
   **Orin 64 GB** (not Thor): the project's 60-70 tok/s claim did not reproduce (38.2 plain, 47.2
   with MTP draft for code review).
+
+### Update 3, 14 Dec evening
+
+- Main `39bd8d56` (17:55 UTC); no new release. FlashInfer `v0.7.8rc3` still the latest.
+- `#74025` still open, `mergeable=true`, state `blocked` (updated 12:43). `#72606`, `#74051`,
+  `#73791` unchanged.
+- Forums: **389216 (Mjolnir)** post 10 (14 Dec) — a Thor user runs Mjolnir with Qwen4-35B-A3B
+  (FP8 and NVFP4, DFlash2) and points at Mjolnir PR #92 (pastoriomarco: Qwen4 support + four
+  qwen4_exp fixes on the 0.35 base). **388002 (Qwen4)** at 114 posts — 95/100 is named as the
+  CUDA tool-eval goal and a ~120B Qwen4-air/flash is said to be coming. 391253/391368/391526/
+  392070/392259 had no new posts since the morning.
