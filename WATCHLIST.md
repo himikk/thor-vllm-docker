@@ -366,3 +366,25 @@ is `v0.7.6.post1`; a bump is a separate decision (AOT jit-cache version must mat
   392127 — Qwen4-35B-A3B on a 16 GB Orin NX. 392080 — Spanish industrial tool calling; the
   grader's scoring contract changes how failures read.
 - 389198/389731 unchanged since 17 Nov / 8 Dec.
+
+## Sweep 2026-12-14
+
+### vLLM
+
+- Main `42dfe1d2` (14 Dec); no release newer than `v0.35.0`. Our pin stays `f5a4f7dd2`.
+- **#74025 still open** (updated 13 Dec, now **8 files**, `mergeable=true`, not merged); the extra
+  file is a test. Waiting is still the plan (ADR-0007 note, decision 2026-12-13).
+- `#72606` qwen4_mega_moe, `#73173`, `#74051` (MTP greedy output), `#73791` (QSA rotary FP32),
+  `#73784` (NVFP4 draft head copy) — all unchanged since 13 Dec.
+
+### Forums
+
+- **391368** "Qwen4-35B-A3B on a Single DGX Spark: 100.2 tok/s c1, 284.2 c10" — a public 3-patch
+  Python recipe on eugr's image: claims +62% decode, prefill 5842 tok/s, 2.65M FP8 KV at KLD
+  0.0247 vs BF16, zero custom CUDA kernels. Worth reading the patches for ideas (their FP8 KV is
+  the trade we rejected on accuracy, but the rest may transfer).
+- **391526** agentic quality vs speed for vLLM NVFP4 / veloGB10 / Infernix — the kind of paired
+  quality measurement we keep missing.
+- **392215** (new) Qwen4-35B-A3B on Athena Engine 1.3.0 (not vLLM): 241k prefill 70.55 s,
+  decode 65.9 tok/s after 241k, 63.8 after 7.7k.
+- 391253/392099/392112/392127 unchanged since 13 Dec; 389198/389731/391169 static.
