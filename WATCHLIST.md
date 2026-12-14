@@ -401,3 +401,16 @@ is `v0.7.6.post1`; a bump is a separate decision (AOT jit-cache version must mat
   Flash-Next) and points at sampling params; `391526` post 6 — 80-90 tok/s "without big quality
   loss", no benchmark yet. New `392070` (four agents on one Orin, 100 tok/s aggregate) and
   `391581` ("1818 tok/s swarm on one Spark" — treat as unverified).
+
+### Update 2, 14 Dec afternoon
+
+- Main `b57554f3` (12:19 UTC).
+- `#74025` open and now `mergeable=true`, `mergeable_state=blocked` (waiting CI/review); updated
+  14 Dec 08:22. Still 8 files. Watch for the merge, then T-007.
+- **`#73784` merged 14 Dec 07:23** (recipe note: draft with an NVFP4 lm_head copy on RTX PRO 6000);
+  its code counterpart is commit `6a7917ef`. Our screened lm_head covers the same idea for BF16
+  heads — compare only if we move the 35B lm_head to NVFP4.
+- Forums: no new posts on 391253/391368/391526/392099 since the morning; 392070 (Orin) got a
+  reply. New **392259** — an independent benchmark of `skipauthenticate/torch` on a Jetson AGX
+  **Orin 64 GB** (not Thor): the project's 60-70 tok/s claim did not reproduce (38.2 plain, 47.2
+  with MTP draft for code review).
