@@ -35,3 +35,7 @@ __pycache__/
 # Local agent memory (kept out of the repo)
 .memory/
 AGENTS.md
+CLAUDE.md
+GEMINI.md
+.cursor/rules/memory.mdc
+scripts/memory-context.py
