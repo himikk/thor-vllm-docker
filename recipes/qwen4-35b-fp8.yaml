@@ -56,7 +56,6 @@ env:
 
 extra_args:
   - --trust-remote-code
-  - --language-model-only
   - --performance-mode throughput
   - --optimization-level 3
   - --async-scheduling

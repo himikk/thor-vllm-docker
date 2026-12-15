@@ -552,3 +552,15 @@ Enabled `mods/qwen4-thor-draft-head` with the 35B-specific reduced draft vocabul
 - KV pool unchanged (666,721 tokens).
 - The vocabulary is tokenizer-specific; rebuilding it needs the NemoClaw
   `build_draft_vocab.py` patched for `trust_remote_code=True` (Qwen4Tokenizer).
+
+## Vision enabled (2026-12-15)
+
+Removed `--language-model-only` from `recipes/qwen4-35b-fp8.yaml`. The checkpoint carries a
+`Qwen3_VisionTransformer` (27 layers, hidden 1152, 333 tensors, 0.89 GB) plus
+`preprocessor_config.json` / `processor_config.json`; vLLM's qwen4_exp model wires it in.
+
+- Startup: `Encoder cache ... 16384 tokens ... (0.06 GiB, taken from the KV cache)`; warning
+  `Draft model Qwen4ExpMTP does not support external multimodal embeddings ... text-only draft inputs`.
+- KV pool unchanged (666,721 tokens).
+- Sanity: 256x256 red circle with "42" -> "Shape: circle; Color: red; Number: 42."
+- Before the change an image request returned HTTP 400 `At most 0 image(s) may be provided in one prompt`.
