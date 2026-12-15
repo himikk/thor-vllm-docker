@@ -91,7 +91,6 @@ Our vLLM pin: `f5a4f7dd22` (2026-12-05). Main HEAD `566b244a` (2026-12-11). Stac
 0.7.6.post1, torch 2.14.0, transformers 5.25.1 (resolved by vLLM, no pin).
 Per-model serving notes: [`recipes/qwen4-35b-notes.md`](recipes/qwen4-35b-notes.md) and
 [`recipes/qwen38-flash-next-notes.md`](recipes/qwen38-flash-next-notes.md).
-Tracked URLs (PRs, forum threads, checkpoints): [`WATCHLIST.md`](WATCHLIST.md).
 
 Current measured results — Tool Eval on the **pinned benchmark**
 (`tool-eval-bench@v3.1.0`, `--parallel 1`; never compare across benchmark versions):
