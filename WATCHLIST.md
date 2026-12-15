@@ -425,3 +425,14 @@ is `v0.7.6.post1`; a bump is a separate decision (AOT jit-cache version must mat
   qwen4_exp fixes on the 0.35 base). **388002 (Qwen4)** at 114 posts — 95/100 is named as the
   CUDA tool-eval goal and a ~120B Qwen4-air/flash is said to be coming. 391253/391368/391526/
   392070/392259 had no new posts since the morning.
+
+## Sweep 2026-12-15
+
+- Main `b1b7ed4b` (03:41 UTC); no release newer than `v0.35.0`. FlashInfer still `v0.7.8rc3`.
+- **`#74025`** open (updated 14 Dec 18:15): the review fixes landed — under batch invariance the
+  QSA builder now refuses an NVFP4 KV cache at startup (`--kv-cache-dtype nvfp4`), and
+  `test_qsa_batch_invariance.py` is in CI. GB10 coverage (MXFP4 experts + FP8 KV): all 108 replies
+  matched the per-prompt solo reference on token IDs and top-5 logprobs. Still waiting to merge.
+- `#72606` updated 15 Dec 02:16 (new push; comments still from 8 Dec). `#74051`, `#73791` unchanged.
+- Forums: quiet since yesterday — 388002 at 115 posts (a reply), veloGB10 392112 touched on 15 Dec
+  (sm_121a only); 389216/391253/391368/391526/392259 unchanged.
