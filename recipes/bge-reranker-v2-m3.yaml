@@ -1,0 +1,25 @@
+# Recipe: BAAI/bge-reranker-v2-m3 cross-encoder reranker (sibling of bge-m3-embed.yaml)
+# XLM-RoBERTa sequence classifier on vLLM's pooling runner: /v1/rerank, /v1/score.
+# Same tiny gpu_mem (0.075) and 8k context as the bge-m3 embedder, so it fits
+# beside the LLM container on the same Thor (0.80 + 0.075 + 0.075 <= 1.0).
+recipe_version: "1"
+name: bge-reranker-v2-m3 Reranker
+description: BAAI/bge-reranker-v2-m3 cross-encoder rerank server, 8k context, low GPU footprint
+
+model: BAAI/bge-reranker-v2-m3
+snapshot_rev: 953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e
+image: vllm-thor:latest
+container: vllm-rerank
+served_model_name: bge-reranker-v2-m3
+mods: []
+
+runner: pooling
+port: 8091
+bind: 0.0.0.0
+ctx: 8192
+seqs: 64
+gpu_mem: 0.075
+chunked_tokens: 524288
+load_format: auto
+
+prep: []
